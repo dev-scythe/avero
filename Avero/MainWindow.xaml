@@ -10,47 +10,67 @@
         <Border Grid.Row="0" Grid.Column="0" Background="{StaticResource SidebarBrush}" Padding="22,26">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Top" Margin="0,0,0,34">
-                    <TextBlock Text="AVERO" FontSize="24" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
+                    <TextBlock Text="AVERO" FontSize="24" FontWeight="Bold"/>
                     <TextBlock Text="made for the love of music." FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="1,3,0,0"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom">
                     <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,12,0,12"/>
                     <Button Content="Settings" IsEnabled="False"/>
-                    <TextBlock Text="AVERO · FOUNDATION BUILD" FontSize="9" Foreground="#666B74" Margin="12,14,0,0"/>
+                    <TextBlock Text="AVERO · LIBRARY PREVIEW" FontSize="9" Foreground="#777B83" Margin="12,14,0,0"/>
                 </StackPanel>
                 <StackPanel>
                     <TextBlock Text="YOUR SPACE" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" Margin="10,0,0,10"/>
-                    <Button Content="Home" Background="{StaticResource ElevatedBrush}" Foreground="{StaticResource TextBrush}"/>
-                    <Button Content="Songs" IsEnabled="False"/>
-                    <Button Content="Albums" IsEnabled="False"/>
-                    <Button Content="Artists" IsEnabled="False"/>
-                    <Button Content="Playlists" IsEnabled="False"/>
+                    <Button Content="Home" Style="{StaticResource NavigationButton}" IsEnabled="False"/>
+                    <Button Content="Songs" Style="{StaticResource NavigationButton}" IsEnabled="False"/>
+                    <Button Content="Albums" Style="{StaticResource NavigationButton}" IsEnabled="False"/>
+                    <Button Content="Artists" Style="{StaticResource NavigationButton}" IsEnabled="False"/>
+                    <Button Content="Playlists" Style="{StaticResource NavigationButton}" IsEnabled="False"/>
                 </StackPanel>
             </DockPanel>
         </Border>
-        <ScrollViewer Grid.Row="0" Grid.Column="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="40,36,42,34">
-                <TextBlock Text="GOOD EVENING" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+        <Grid Grid.Row="0" Grid.Column="1" Margin="40,32,42,28">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <StackPanel Grid.Row="0">
+                <TextBlock Text="YOUR COLLECTION" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
                 <TextBlock Text="Your music, your moment." FontSize="30" FontWeight="SemiBold" Margin="0,7,0,5"/>
-                <TextBlock Text="A quieter place for the music you love." FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,28"/>
-                <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="22">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Border Width="180" Height="180" CornerRadius="10" Background="{StaticResource ElevatedBrush}">
-                            <TextBlock Text="A" FontSize="104" FontWeight="Light" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="26,0,0,0">
-                            <TextBlock Text="A PLACE FOR YOUR COLLECTION" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
-                            <TextBlock Text="Your library starts here." FontSize="25" FontWeight="SemiBold" Margin="0,10,0,8"/>
-                            <TextBlock Text="Bring your music together. Avero will keep your collection organised, searchable and ready to play." TextWrapping="Wrap" MaxWidth="480" FontSize="13" Foreground="{StaticResource MutedBrush}"/>
-                            <Button Content="Add your music folder" IsEnabled="False" HorizontalAlignment="Left" Background="{StaticResource AccentBrush}" Foreground="#171717" FontWeight="SemiBold" Margin="0,18,0,0"/>
-                        </StackPanel>
-                    </Grid>
-                </Border>
-                <TextBlock Text="Made for listening" FontSize="20" FontWeight="SemiBold" Margin="0,28,0,5"/>
-                <TextBlock Text="Your recently played music will find a home here." FontSize="12" Foreground="{StaticResource MutedBrush}"/>
+                <TextBlock Text="Add a folder to start building your local library." FontSize="13" Foreground="{StaticResource MutedBrush}"/>
             </StackPanel>
-        </ScrollViewer>
+            <Border Grid.Row="1" Background="{StaticResource PanelBrush}" CornerRadius="12" Padding="18" Margin="0,24,0,20">
+                <DockPanel LastChildFill="True">
+                    <Button x:Name="AddFolderButton" Content="Add music folder" Click="AddFolderButton_Click" DockPanel.Dock="Right"
+                            Background="{StaticResource AccentBrush}" Foreground="#171717" FontWeight="SemiBold" Padding="18,10"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="LibrarySummaryText" Text="Your library is empty" FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="LibraryPathText" Text="Choose a folder containing your music files." FontSize="11"
+                                   Foreground="{StaticResource MutedBrush}" Margin="0,5,12,0" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Grid Grid.Row="2">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <DockPanel Grid.Row="0" Margin="0,0,0,12">
+                    <TextBlock Text="Songs" FontSize="20" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="ScanStatusText" Text="Ready" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <Button x:Name="CancelScanButton" Content="Cancel scan" Click="CancelScanButton_Click"
+                            Visibility="Collapsed" DockPanel.Dock="Right" Margin="12,0,0,0"/>
+                </DockPanel>
+                <ListView x:Name="SongsList" Grid.Row="1" Background="{StaticResource PanelBrush}" BorderThickness="0"
+                          Foreground="{StaticResource TextBrush}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListView.View>
+                        <GridView AllowsColumnReorder="False">
+                            <GridViewColumn Header="TITLE" DisplayMemberBinding="{Binding Title}" Width="270"/>
+                            <GridViewColumn Header="FILE" DisplayMemberBinding="{Binding FileName}" Width="190"/>
+                            <GridViewColumn Header="FORMAT" DisplayMemberBinding="{Binding Format}" Width="90"/>
+                            <GridViewColumn Header="SIZE" DisplayMemberBinding="{Binding SizeLabel}" Width="90"/>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+                <TextBlock x:Name="EmptyLibraryText" Grid.Row="1" Text="Your tracks will appear here after a folder scan."
+                           Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           IsHitTestVisible="False"/>
+            </Grid>
+        </Grid>
         <Border Grid.Row="1" Grid.ColumnSpan="2" Background="#17191D" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="22,14">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="250"/><ColumnDefinition Width="*"/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
@@ -59,10 +79,10 @@
                     <TextBlock Text="Choose something from your library" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock Text="Playback controls will be enabled with the audio engine." FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+                    <TextBlock Text="Playback will be added after the library foundation." FontSize="11" Foreground="{StaticResource MutedBrush}"/>
                     <Border Height="3" Background="#30343B" CornerRadius="2" Margin="0,12,0,0"/>
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="PLAYER READY" FontSize="9" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="LIBRARY READY" FontSize="9" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
             </Grid>
         </Border>
     </Grid>
