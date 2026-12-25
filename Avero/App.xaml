@@ -1,0 +1,12 @@
+<Application x:Class="Avero.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" RequestedTheme="Dark">
+  <Application.Resources><ResourceDictionary>
+    <SolidColorBrush x:Key="AveroBackgroundBrush" Color="#101114"/>
+    <SolidColorBrush x:Key="AveroSidebarBrush" Color="#15171B"/>
+    <SolidColorBrush x:Key="AveroSurfaceBrush" Color="#1B1E23"/>
+    <SolidColorBrush x:Key="AveroBorderBrush" Color="#292D34"/>
+    <SolidColorBrush x:Key="AveroTextBrush" Color="#F4F5F7"/>
+    <SolidColorBrush x:Key="AveroMutedBrush" Color="#969CA7"/>
+    <SolidColorBrush x:Key="AveroAccentBrush" Color="#B6A0FF"/>
+    <SolidColorBrush x:Key="AveroAccentSubtleBrush" Color="#302747"/>
+  </ResourceDictionary></Application.Resources>
+</Application>

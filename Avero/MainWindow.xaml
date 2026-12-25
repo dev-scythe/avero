@@ -1,0 +1,71 @@
+<Window x:Class="Avero.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Avero">
+  <Grid Background="{ThemeResource AveroBackgroundBrush}">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="232"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="92"/></Grid.RowDefinitions>
+    <Border Grid.Column="0" Grid.RowSpan="2" Background="{ThemeResource AveroSidebarBrush}" BorderBrush="{ThemeResource AveroBorderBrush}" BorderThickness="0,0,1,0">
+      <Grid Padding="22,28,18,20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="28"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel Spacing="2">
+          <TextBlock Text="AVERO" FontSize="22" FontWeight="Bold" CharacterSpacing="160" Foreground="{ThemeResource AveroTextBrush}"/>
+          <TextBlock Text="made for the love of music." FontSize="9" CharacterSpacing="35" Foreground="{ThemeResource AveroMutedBrush}"/>
+        </StackPanel>
+        <StackPanel Grid.Row="2" Spacing="6">
+          <TextBlock Text="LIBRARY" FontSize="10" FontWeight="SemiBold" CharacterSpacing="160" Foreground="{ThemeResource AveroMutedBrush}" Margin="10,0,0,8"/>
+          <Button Content="Home" HorizontalContentAlignment="Left"/>
+          <Button Content="Songs" HorizontalContentAlignment="Left"/>
+          <Button Content="Albums" HorizontalContentAlignment="Left"/>
+          <Button Content="Artists" HorizontalContentAlignment="Left"/>
+          <Button Content="Playlists" HorizontalContentAlignment="Left"/>
+        </StackPanel>
+        <Button Grid.Row="4" Content="Settings" HorizontalContentAlignment="Left"/>
+      </Grid>
+    </Border>
+    <Grid Grid.Column="1" Grid.Row="0" Padding="42,34,42,28">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="34"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel Spacing="4">
+          <TextBlock Text="YOUR LIBRARY" FontSize="10" FontWeight="SemiBold" CharacterSpacing="180" Foreground="{ThemeResource AveroAccentBrush}"/>
+          <TextBlock Text="Good evening." FontSize="30" FontWeight="SemiBold" Foreground="{ThemeResource AveroTextBrush}"/>
+        </StackPanel>
+        <Button Grid.Column="1" Content="Add music" VerticalAlignment="Center"/>
+      </Grid>
+      <Border Grid.Row="2" Background="{ThemeResource AveroSurfaceBrush}" BorderBrush="{ThemeResource AveroBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="26">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center" Spacing="10">
+            <TextBlock Text="A quieter kind of music player." FontSize="24" FontWeight="SemiBold" Foreground="{ThemeResource AveroTextBrush}"/>
+            <TextBlock Text="Your collection, your way. Add a music folder to begin building your library." TextWrapping="Wrap" MaxWidth="470" FontSize="14" Foreground="{ThemeResource AveroMutedBrush}"/>
+            <Button Content="Choose music folder" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+          </StackPanel>
+          <Border Grid.Column="1" Background="{ThemeResource AveroAccentSubtleBrush}" CornerRadius="14" Width="154" Height="154" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <TextBlock Text="♫" FontSize="76" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource AveroAccentBrush}"/>
+          </Border>
+        </Grid>
+      </Border>
+      <StackPanel Grid.Row="3" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+        <TextBlock Text="Your music starts here" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource AveroTextBrush}"/>
+        <TextBlock Text="Add a folder to see your songs, albums, and artists." FontSize="13" HorizontalAlignment="Center" Foreground="{ThemeResource AveroMutedBrush}"/>
+      </StackPanel>
+    </Grid>
+    <Border Grid.Column="1" Grid.Row="1" Background="{ThemeResource AveroSidebarBrush}" BorderBrush="{ThemeResource AveroBorderBrush}" BorderThickness="0,1,0,0">
+      <Grid Padding="26,14">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Border Width="42" Height="42" CornerRadius="7" Background="{ThemeResource AveroSurfaceBrush}"><TextBlock Text="♫" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource AveroMutedBrush}"/></Border>
+          <StackPanel VerticalAlignment="Center" Spacing="3">
+            <TextBlock Text="Nothing playing" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AveroTextBrush}"/>
+            <TextBlock Text="Choose something from your library" FontSize="11" Foreground="{ThemeResource AveroMutedBrush}"/>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
+          <Button Content="|◀"/><Button Content="▶"/><Button Content="▶|"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="14" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <TextBlock Text="—:—" FontSize="11" Foreground="{ThemeResource AveroMutedBrush}" VerticalAlignment="Center"/>
+          <TextBlock Text="Queue" FontSize="12" Foreground="{ThemeResource AveroMutedBrush}" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
