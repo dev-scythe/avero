@@ -47,30 +47,47 @@
                 </DockPanel>
             </Border>
             <Grid Grid.Row="2">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <DockPanel Grid.Row="0" Margin="0,0,0,12">
-                    <TextBlock Text="Songs" FontSize="20" FontWeight="SemiBold"/>
-                    <TextBlock x:Name="ScanStatusText" Text="Ready" FontSize="11" Foreground="{StaticResource MutedBrush}"
-                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                    <Button x:Name="CancelScanButton" Content="Cancel scan" Click="CancelScanButton_Click"
-                            Visibility="Collapsed" DockPanel.Dock="Right" Margin="12,0,0,0"/>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="Songs" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,18,0"/>
+                    <TextBox x:Name="SearchBox" Grid.Column="1" Height="34" MinWidth="180" VerticalContentAlignment="Center"
+                             Padding="10,4" Background="{StaticResource ElevatedBrush}" Foreground="{StaticResource TextBrush}"
+                             BorderThickness="0" ToolTip="Search title, artist, album, format or file name"
+                             TextChanged="SearchBox_TextChanged"/>
+                    <TextBlock x:Name="ScanStatusText" Grid.Column="2" Text="Ready" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                               VerticalAlignment="Center" Margin="16,0"/>
+                    <Button x:Name="CancelScanButton" Grid.Column="3" Content="Cancel scan" Click="CancelScanButton_Click"
+                            Visibility="Collapsed" Margin="8,0,0,0"/>
+                </Grid>
+                <Grid Grid.Row="1">
+                    <ListView x:Name="SongsList" Background="{StaticResource PanelBrush}" BorderThickness="0"
+                              Foreground="{StaticResource TextBrush}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                              ScrollViewer.IsDeferredScrollingEnabled="True"
+                              GridViewColumnHeader.Click="SongsList_HeaderClick">
+                        <ListView.View>
+                            <GridView AllowsColumnReorder="False">
+                                <GridViewColumn Header="TITLE" DisplayMemberBinding="{Binding Title}" Width="220"/>
+                                <GridViewColumn Header="ARTIST" DisplayMemberBinding="{Binding Artist}" Width="155"/>
+                                <GridViewColumn Header="ALBUM" DisplayMemberBinding="{Binding Album}" Width="155"/>
+                                <GridViewColumn Header="FORMAT" DisplayMemberBinding="{Binding Format}" Width="75"/>
+                                <GridViewColumn Header="LENGTH" DisplayMemberBinding="{Binding DurationLabel}" Width="70"/>
+                                <GridViewColumn Header="SIZE" DisplayMemberBinding="{Binding SizeLabel}" Width="75"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+                    <TextBlock x:Name="EmptyLibraryText" Grid.Row="0" Text="Your tracks will appear here after a folder scan."
+                               Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               IsHitTestVisible="False"/>
+                </Grid>
+                <DockPanel Grid.Row="2" Margin="0,10,0,0">
+                    <TextBlock x:Name="PageInfoText" Text="0 songs" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                        <Button x:Name="PreviousPageButton" Content="Previous" Click="PreviousPageButton_Click" IsEnabled="False" Margin="0,0,6,0"/>
+                        <Button x:Name="NextPageButton" Content="Next" Click="NextPageButton_Click" IsEnabled="False"/>
+                    </StackPanel>
                 </DockPanel>
-                <ListView x:Name="SongsList" Grid.Row="1" Background="{StaticResource PanelBrush}" BorderThickness="0"
-                          Foreground="{StaticResource TextBrush}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListView.View>
-                        <GridView AllowsColumnReorder="False">
-                            <GridViewColumn Header="TITLE" DisplayMemberBinding="{Binding Title}" Width="220"/>
-                            <GridViewColumn Header="ARTIST" DisplayMemberBinding="{Binding Artist}" Width="155"/>
-                            <GridViewColumn Header="ALBUM" DisplayMemberBinding="{Binding Album}" Width="155"/>
-                            <GridViewColumn Header="FORMAT" DisplayMemberBinding="{Binding Format}" Width="75"/>
-                            <GridViewColumn Header="LENGTH" DisplayMemberBinding="{Binding DurationLabel}" Width="70"/>
-                            <GridViewColumn Header="SIZE" DisplayMemberBinding="{Binding SizeLabel}" Width="75"/>
-                        </GridView>
-                    </ListView.View>
-                </ListView>
-                <TextBlock x:Name="EmptyLibraryText" Grid.Row="1" Text="Your tracks will appear here after a folder scan."
-                           Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                           IsHitTestVisible="False"/>
             </Grid>
         </Grid>
         <Border Grid.Row="1" Grid.ColumnSpan="2" Background="#17191D" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="22,14">
