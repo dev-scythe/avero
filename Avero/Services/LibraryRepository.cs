@@ -1,3 +1,4 @@
+using System.IO;
 using Avero.Models;
 using Microsoft.Data.Sqlite;
 
