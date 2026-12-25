@@ -65,39 +65,41 @@ public partial class MainWindow : Window
         CancelScanButton.Visibility = Visibility.Visible;
         LibraryPathText.Text = folderPath;
         ScanStatusText.Text = "Scanning and reading tags…";
-        _tracks.Clear();
-        UpdateEmptyState();
 
-        var scanned = new List<TrackItem>();
-        var progress = new Progress<TrackItem>(track =>
+        var progress = new Progress<int>(count =>
         {
             if (token.IsCancellationRequested) return;
-            scanned.Add(track);
-            _tracks.Add(track);
-            LibrarySummaryText.Text = $"{scanned.Count:N0} tracks found";
-            if (scanned.Count % 25 == 0)
-                ScanStatusText.Text = $"Reading metadata… {scanned.Count:N0}";
-            UpdateEmptyState();
+            LibrarySummaryText.Text = $"{count:N0} tracks found";
+            if (count % 25 == 0)
+                ScanStatusText.Text = $"Reading metadata… {count:N0}";
         });
 
         try
         {
             var result = await _scanner.ScanAsync(folderPath, progress, token);
             token.ThrowIfCancellationRequested();
-            await _repository.SaveFolderScanAsync(folderPath, scanned, token);
+
+            // Persist only after a complete scan; a cancelled scan never replaces the saved library.
+            await _repository.SaveFolderScanAsync(folderPath, result.Tracks, token);
+            token.ThrowIfCancellationRequested();
+
+            _tracks.Clear();
+            foreach (var track in result.Tracks.OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase))
+                _tracks.Add(track);
+
             ScanStatusText.Text = result.SkippedEntries > 0
                 ? $"Scan complete · {result.SkippedEntries:N0} inaccessible files skipped"
                 : "Scan complete";
-            LibrarySummaryText.Text = $"{scanned.Count:N0} tracks saved";
+            LibrarySummaryText.Text = $"{result.TrackCount:N0} tracks saved";
         }
         catch (OperationCanceledException)
         {
-            ScanStatusText.Text = "Scan cancelled · changes not saved";
-            LibrarySummaryText.Text = $"{_tracks.Count:N0} tracks currently shown";
+            ScanStatusText.Text = "Scan cancelled · previous library kept";
+            LibrarySummaryText.Text = $"{_tracks.Count:N0} tracks in your library";
         }
         catch (Exception ex)
         {
-            ScanStatusText.Text = "Scan failed";
+            ScanStatusText.Text = "Scan failed · previous library kept";
             MessageBox.Show(this, ex.Message, "Avero library scan", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
