@@ -2,30 +2,30 @@
 
 **made for the love of music.**
 
-Avero is a native Windows music player focused on a beautiful custom interface, reliable local playback, and a responsive library that stays lightweight.
+Avero is a native Windows music player focused on reliable local playback, a carefully designed interface, and a responsive library that stays lightweight.
 
-## Product decisions
+## Product direction
 
-- Visual direction: custom premium.
-- Priority: balanced performance and appearance.
-- Dark-first design with a restrained warm accent.
-- Native C# / .NET 10 / WinUI 3.
-- Local library and playback first; online source integrations later.
-- No browser shell or heavyweight cross-platform UI framework.
+- Native C# / .NET 10 / WPF.
+- Dark-first premium interface with a restrained warm accent.
+- Local library and playback first; online integrations only after the local experience is dependable.
+- No browser shell or Windows App SDK.
+- Reliability and performance take priority over feature count.
 
 ## Repository layout
 
-- `Avero/` — Windows application and UI.
-- `Assets/Branding/` — approved Avero logo artwork.
-- `docs/` — architecture and engineering notes (to be added as implementation progresses).
+- `Avero/` — Windows application.
+- `Assets/Branding/` — approved Avero artwork.
+- `docs/` — architecture and engineering notes.
 
 ## Build
 
-Requirements: Windows 10/11 SDK, .NET 10 SDK, and the Windows App SDK NuGet package restore.
+On Windows with the .NET 10 SDK:
 
 ```powershell
 dotnet restore .\Avero\Avero.csproj
-dotnet build .\Avero\Avero.csproj -c Debug -p:Platform=x64
+dotnet build .\Avero\Avero.csproj -c Release -p:Platform=x64
+dotnet publish .\Avero\Avero.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64
 ```
 
-The first milestone is a launchable UI shell only. Playback, library scanning, and database functionality are intentionally not represented as implemented yet.
+The current milestone is the WPF application foundation and visual shell. Playback, library scanning, and database functionality are not yet implemented. A successful CI build is not a substitute for launch testing on the target Windows machine.
