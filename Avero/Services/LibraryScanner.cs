@@ -11,14 +11,14 @@ public sealed class LibraryScanner
         ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wma", ".aiff", ".aif", ".alac"
     };
 
-    public async Task<ScanResult> ScanAsync(string rootFolder, IProgress<TrackItem> progress, CancellationToken cancellationToken)
+    public async Task<ScanResult> ScanAsync(string rootFolder, IProgress<int>? progress, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(rootFolder))
             throw new DirectoryNotFoundException($"The selected folder does not exist: {rootFolder}");
 
         return await Task.Run(() =>
         {
-            var count = 0;
+            var tracks = new List<TrackItem>();
             var skipped = 0;
             var options = new EnumerationOptions
             {
@@ -38,14 +38,14 @@ public sealed class LibraryScanner
                 {
                     var info = new FileInfo(path);
                     if (!info.Exists) continue;
-                    progress.Report(ReadTrack(info));
-                    count++;
+                    tracks.Add(ReadTrack(info));
+                    progress?.Report(tracks.Count);
                 }
                 catch (IOException) { skipped++; }
                 catch (UnauthorizedAccessException) { skipped++; }
             }
 
-            return new ScanResult(count, skipped);
+            return new ScanResult(tracks, skipped);
         }, cancellationToken);
     }
 
@@ -88,4 +88,7 @@ public sealed class LibraryScanner
         string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
 }
 
-public sealed record ScanResult(int TrackCount, int SkippedEntries);
+public sealed record ScanResult(IReadOnlyList<TrackItem> Tracks, int SkippedEntries)
+{
+    public int TrackCount => Tracks.Count;
+}
