@@ -5,7 +5,7 @@
         WindowStartupLocation="CenterScreen" Background="{StaticResource BackgroundBrush}"
         Foreground="{StaticResource TextBrush}">
     <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="100"/></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="112"/></Grid.RowDefinitions>
         <Grid.ColumnDefinitions><ColumnDefinition Width="224"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <Border Grid.Row="0" Grid.Column="0" Background="{StaticResource SidebarBrush}" Padding="22,26">
             <DockPanel LastChildFill="True">
@@ -65,7 +65,8 @@
                               Foreground="{StaticResource TextBrush}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                               VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                               ScrollViewer.IsDeferredScrollingEnabled="True"
-                              GridViewColumnHeader.Click="SongsList_HeaderClick">
+                              GridViewColumnHeader.Click="SongsList_HeaderClick"
+                              MouseDoubleClick="SongsList_MouseDoubleClick">
                         <ListView.View>
                             <GridView AllowsColumnReorder="False">
                                 <GridViewColumn Header="TITLE" DisplayMemberBinding="{Binding Title}" Width="220"/>
@@ -90,18 +91,43 @@
                 </DockPanel>
             </Grid>
         </Grid>
-        <Border Grid.Row="1" Grid.ColumnSpan="2" Background="#17191D" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="22,14">
+        <Border Grid.Row="1" Grid.ColumnSpan="2" Background="#17191D" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="22,12">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="250"/><ColumnDefinition Width="*"/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="Nothing playing yet" FontSize="12" FontWeight="SemiBold"/>
-                    <TextBlock Text="Playback comes next" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"/>
+                    <TextBlock x:Name="NowPlayingTitleText" Text="Nothing playing yet" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="NowPlayingArtistText" Text="Choose a song to begin" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock Text="Your library is saved automatically on this device." FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                    <Border Height="3" Background="#30343B" CornerRadius="2" Margin="0,12,0,0"/>
+                <Grid Grid.Column="1" VerticalAlignment="Center" Margin="16,0">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Button x:Name="PreviousTrackButton" Content="|◀" ToolTip="Previous track" Click="PreviousTrackButton_Click"
+                                FontSize="15" Padding="9,7" Margin="3,0"/>
+                        <Button x:Name="PlayPauseButton" Content="▶" ToolTip="Play" Click="PlayPauseButton_Click"
+                                Width="58" Height="48" Padding="0" Margin="10,0" HorizontalContentAlignment="Center"
+                                VerticalContentAlignment="Center" FontSize="23" FontWeight="Bold"
+                                Background="{StaticResource AccentBrush}" Foreground="#171717"/>
+                        <Button x:Name="StopButton" Content="■" ToolTip="Stop" Click="StopButton_Click"
+                                FontSize="14" Padding="9,7" Margin="3,0"/>
+                        <Button x:Name="NextTrackButton" Content="▶|" ToolTip="Next track" Click="NextTrackButton_Click"
+                                FontSize="15" Padding="9,7" Margin="3,0"/>
+                    </StackPanel>
+                    <Grid Grid.Row="1" Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/><ColumnDefinition Width="38"/></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ElapsedText" Text="0:00" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                        <ProgressBar x:Name="PlaybackProgress" Grid.Column="1" Height="3" Minimum="0" Maximum="100"
+                                     Value="0" VerticalAlignment="Center" Background="#30343B" Foreground="{StaticResource AccentBrush}"/>
+                        <TextBlock x:Name="DurationText" Grid.Column="2" Text="0:00" FontSize="9" Foreground="{StaticResource MutedBrush}"
+                                   VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                    </Grid>
+                </Grid>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <TextBlock x:Name="PlaybackStatusText" Text="STOPPED" FontSize="9" Foreground="{StaticResource MutedBrush}"
+                               VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock Text="VOL" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Slider x:Name="VolumeSlider" Width="92" Minimum="0" Maximum="100" Value="70"
+                            VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged"/>
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="LIBRARY READY" FontSize="9" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
             </Grid>
         </Border>
     </Grid>

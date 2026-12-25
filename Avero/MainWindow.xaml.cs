@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Avero.Models;
 using Avero.Services;
@@ -16,13 +17,17 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<TrackItem> _tracks = [];
     private readonly LibraryScanner _scanner = new();
     private readonly LibraryRepository _repository = new();
+    private readonly PlaybackService _playback = new();
     private readonly DispatcherTimer _searchTimer;
+    private readonly DispatcherTimer _playbackTimer;
+    private readonly List<TrackItem> _playQueue = [];
     private CancellationTokenSource? _scanCancellation;
     private CancellationTokenSource? _pageCancellation;
     private string _sortColumn = "Title";
     private bool _sortDescending;
     private int _page;
     private int _totalTracks;
+    private int _queueIndex = -1;
     private bool _closing;
 
     public MainWindow()
@@ -36,6 +41,10 @@ public partial class MainWindow : Window
             _page = 0;
             await LoadPageAsync();
         };
+        _playbackTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _playbackTimer.Tick += (_, _) => UpdatePlaybackProgress();
+        _playback.MediaEnded += Playback_MediaEnded;
+        _playback.PlaybackFailed += Playback_PlaybackFailed;
         Loaded += MainWindow_Loaded;
     }
 
@@ -213,6 +222,183 @@ public partial class MainWindow : Window
         ScanStatusText.Text = "Cancelling…";
     }
 
+    private void SongsList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is not DependencyObject source ||
+            ItemsControl.ContainerFromElement(SongsList, source) is not ListViewItem item ||
+            item.DataContext is not TrackItem selected) return;
+        var selectedIndex = _tracks.IndexOf(selected);
+        if (selectedIndex < 0) return;
+
+        _playQueue.Clear();
+        _playQueue.AddRange(_tracks);
+        _queueIndex = selectedIndex;
+        PlayQueueItem(_queueIndex);
+    }
+
+    private void PlayPauseButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_playback.IsOpening) return;
+        if (_playback.IsPlaying)
+        {
+            _playback.Pause();
+            PlayPauseButton.Content = "▶";
+            PlayPauseButton.ToolTip = "Play";
+            PlaybackStatusText.Text = "PAUSED";
+            return;
+        }
+
+        if (_playback.HasMedia)
+        {
+            _playback.Play();
+            PlayPauseButton.Content = "Ⅱ";
+            PlayPauseButton.ToolTip = "Pause";
+            PlaybackStatusText.Text = "PLAYING";
+            _playbackTimer.Start();
+            return;
+        }
+
+        if (_queueIndex >= 0 && _queueIndex < _playQueue.Count)
+            PlayQueueItem(_queueIndex);
+        else if (_tracks.Count > 0)
+        {
+            _playQueue.Clear();
+            _playQueue.AddRange(_tracks);
+            _queueIndex = 0;
+            PlayQueueItem(_queueIndex);
+        }
+    }
+
+    private void StopButton_Click(object sender, RoutedEventArgs e)
+    {
+        _playback.Stop();
+        _playbackTimer.Stop();
+        PlayPauseButton.Content = "▶";
+        PlayPauseButton.ToolTip = "Play";
+        PlaybackStatusText.Text = "STOPPED";
+        PlaybackProgress.Value = 0;
+        ElapsedText.Text = "0:00";
+    }
+
+    private void PreviousTrackButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_playQueue.Count == 0) return;
+        if (_playback.Position.TotalSeconds > 3)
+        {
+            PlayQueueItem(_queueIndex);
+            return;
+        }
+        _queueIndex = Math.Max(0, _queueIndex - 1);
+        PlayQueueItem(_queueIndex);
+    }
+
+    private void NextTrackButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_playQueue.Count == 0) return;
+        _queueIndex = Math.Min(_playQueue.Count - 1, _queueIndex + 1);
+        PlayQueueItem(_queueIndex);
+    }
+
+    private void PlayQueueItem(int index)
+    {
+        if (_closing || index < 0 || index >= _playQueue.Count) return;
+        var track = _playQueue[index];
+        if (!System.IO.File.Exists(track.FilePath))
+        {
+            PlaybackStatusText.Text = "FILE MISSING";
+            NowPlayingTitleText.Text = track.Title;
+            NowPlayingArtistText.Text = "File is no longer available";
+            TryNextAvailableTrack(index + 1);
+            return;
+        }
+
+        _queueIndex = index;
+        NowPlayingTitleText.Text = track.Title;
+        NowPlayingArtistText.Text = track.Artist;
+        DurationText.Text = track.DurationLabel;
+        ElapsedText.Text = "0:00";
+        PlaybackProgress.Value = 0;
+        PlaybackStatusText.Text = "LOADING";
+        PlayPauseButton.Content = "Ⅱ";
+        PlayPauseButton.ToolTip = "Pause";
+        try
+        {
+            _playback.Open(track.FilePath);
+            _playback.Volume = VolumeSlider.Value / 100d;
+            _playbackTimer.Start();
+        }
+        catch (Exception ex)
+        {
+            Playback_PlaybackFailed(ex.Message);
+        }
+    }
+
+    private void TryNextAvailableTrack(int startIndex)
+    {
+        for (var i = startIndex; i < _playQueue.Count; i++)
+        {
+            if (!System.IO.File.Exists(_playQueue[i].FilePath)) continue;
+            _queueIndex = i;
+            PlayQueueItem(i);
+            return;
+        }
+        _playback.Stop();
+        PlaybackStatusText.Text = "NO PLAYABLE TRACK";
+        PlayPauseButton.Content = "▶";
+    }
+
+    private void Playback_MediaEnded()
+    {
+        if (_closing) return;
+        if (_queueIndex + 1 < _playQueue.Count)
+        {
+            _queueIndex++;
+            PlayQueueItem(_queueIndex);
+        }
+        else
+        {
+            _playback.Stop();
+            _playbackTimer.Stop();
+            PlayPauseButton.Content = "▶";
+            PlayPauseButton.ToolTip = "Play";
+            PlaybackStatusText.Text = "FINISHED";
+            PlaybackProgress.Value = 100;
+        }
+    }
+
+    private void Playback_PlaybackFailed(string message)
+    {
+        if (_closing) return;
+        PlaybackStatusText.Text = "PLAYBACK ERROR";
+        PlayPauseButton.Content = "▶";
+        _playbackTimer.Stop();
+        ScanStatusText.Text = "Could not play track";
+        MessageBox.Show(this, $"Avero couldn't play this track. It may be unsupported, damaged, or unavailable.\n\n{message}",
+            "Playback error", MessageBoxButton.OK, MessageBoxImage.Warning);
+        TryNextAvailableTrack(_queueIndex + 1);
+    }
+
+    private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_playback is not null) _playback.Volume = e.NewValue / 100d;
+    }
+
+    private void UpdatePlaybackProgress()
+    {
+        if (!_playback.HasMedia) return;
+        var position = _playback.Position;
+        var duration = _playback.Duration;
+        ElapsedText.Text = FormatTime(position);
+        if (duration > TimeSpan.Zero)
+        {
+            DurationText.Text = FormatTime(duration);
+            PlaybackProgress.Value = Math.Clamp(position.TotalSeconds / duration.TotalSeconds * 100, 0, 100);
+        }
+    }
+
+    private static string FormatTime(TimeSpan time) =>
+        time.TotalHours >= 1 ? time.ToString(@"h:mm:ss") : time.ToString(@"m:ss");
+
     private void UpdateEmptyState() =>
         EmptyLibraryText.Visibility = _tracks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -220,8 +406,10 @@ public partial class MainWindow : Window
     {
         _closing = true;
         _searchTimer.Stop();
+        _playbackTimer.Stop();
         _scanCancellation?.Cancel();
         _pageCancellation?.Cancel();
+        _playback.Dispose();
         base.OnClosing(e);
     }
 }
