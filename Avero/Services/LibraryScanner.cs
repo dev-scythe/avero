@@ -11,10 +11,7 @@ public sealed class LibraryScanner
         ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wma", ".aiff", ".aif", ".alac"
     };
 
-    public async Task<ScanResult> ScanAsync(
-        string rootFolder,
-        IProgress<TrackItem> progress,
-        CancellationToken cancellationToken)
+    public async Task<ScanResult> ScanAsync(string rootFolder, IProgress<TrackItem> progress, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(rootFolder))
             throw new DirectoryNotFoundException($"The selected folder does not exist: {rootFolder}");
@@ -40,18 +37,12 @@ public sealed class LibraryScanner
                 try
                 {
                     var info = new FileInfo(path);
-                    if (!info.Exists)
-                        continue;
-
-                    var track = ReadTrack(info);
-                    progress.Report(track);
+                    if (!info.Exists) continue;
+                    progress.Report(ReadTrack(info));
                     count++;
                 }
                 catch (IOException) { skipped++; }
                 catch (UnauthorizedAccessException) { skipped++; }
-                catch (CorruptFileException) { skipped++; }
-                catch (UnsupportedFormatException) { skipped++; }
-                catch (TagLibException) { skipped++; }
             }
 
             return new ScanResult(count, skipped);
@@ -70,39 +61,30 @@ public sealed class LibraryScanner
         try
         {
             using var file = TagLib.File.Create(info.FullName);
-            title = FirstOrFallback(file.Tag.Title, title);
-            artist = FirstOrFallback(file.Tag.FirstPerformer, artist);
-            album = FirstOrFallback(file.Tag.Album, album);
+            title = Fallback(file.Tag.Title, title);
+            artist = Fallback(file.Tag.FirstPerformer, artist);
+            album = Fallback(file.Tag.Album, album);
             duration = (int)Math.Clamp(file.Properties.Duration.TotalSeconds, 0, int.MaxValue);
             trackNumber = file.Tag.Track;
             year = file.Tag.Year;
         }
-        catch (TagLibException)
+        catch (Exception ex) when (ex is TagLib.CorruptFileException
+            or TagLib.UnsupportedFormatException or IOException or UnauthorizedAccessException)
         {
-            // Keep the file in the library with its filename as a fallback title.
-        }
-        catch (UnsupportedFormatException)
-        {
-            // Some containers may be discoverable before a metadata parser exists.
+            // Keep files discoverable even when their tags cannot be read.
         }
 
         return new TrackItem
         {
-            Title = title,
-            Artist = artist,
-            Album = album,
-            FileName = info.Name,
-            Format = info.Extension.TrimStart('.').ToUpperInvariant(),
-            FilePath = info.FullName,
-            FileSize = info.Length,
+            Title = title, Artist = artist, Album = album,
+            FileName = info.Name, Format = info.Extension.TrimStart('.').ToUpperInvariant(),
+            FilePath = info.FullName, FileSize = info.Length,
             LastWriteUtcTicks = info.LastWriteTimeUtc.Ticks,
-            DurationSeconds = duration,
-            TrackNumber = trackNumber,
-            Year = year
+            DurationSeconds = duration, TrackNumber = trackNumber, Year = year
         };
     }
 
-    private static string FirstOrFallback(string? value, string fallback) =>
+    private static string Fallback(string? value, string fallback) =>
         string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
 }
 
