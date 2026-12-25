@@ -2,7 +2,7 @@ name: Windows build
 
 on:
   push:
-    branches: [ main, 'rebuild/**' ]
+    branches: [ main ]
     paths:
       - 'Avero/**'
       - '.github/workflows/windows-build.yml'
