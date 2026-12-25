@@ -1,5 +1,6 @@
 using System.IO;
 using Avero.Models;
+using TagLib;
 
 namespace Avero.Services;
 
@@ -30,20 +31,9 @@ public sealed class LibraryScanner
                 ReturnSpecialDirectories = false
             };
 
-            IEnumerable<string> files;
-            try
-            {
-                files = Directory.EnumerateFiles(rootFolder, "*", options);
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return new ScanResult(0, 1);
-            }
-
-            foreach (var path in files)
+            foreach (var path in Directory.EnumerateFiles(rootFolder, "*", options))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-
                 if (!SupportedExtensions.Contains(Path.GetExtension(path)))
                     continue;
 
@@ -53,29 +43,67 @@ public sealed class LibraryScanner
                     if (!info.Exists)
                         continue;
 
-                    progress.Report(new TrackItem
-                    {
-                        Title = Path.GetFileNameWithoutExtension(info.Name),
-                        FileName = info.Name,
-                        Format = info.Extension.TrimStart('.').ToUpperInvariant(),
-                        FilePath = info.FullName,
-                        FileSize = info.Length
-                    });
+                    var track = ReadTrack(info);
+                    progress.Report(track);
                     count++;
                 }
-                catch (IOException)
-                {
-                    skipped++;
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    skipped++;
-                }
+                catch (IOException) { skipped++; }
+                catch (UnauthorizedAccessException) { skipped++; }
+                catch (CorruptFileException) { skipped++; }
+                catch (UnsupportedFormatException) { skipped++; }
+                catch (TagLibException) { skipped++; }
             }
 
             return new ScanResult(count, skipped);
         }, cancellationToken);
     }
+
+    private static TrackItem ReadTrack(FileInfo info)
+    {
+        var title = Path.GetFileNameWithoutExtension(info.Name);
+        var artist = "Unknown artist";
+        var album = "Unknown album";
+        var duration = 0;
+        uint trackNumber = 0;
+        uint year = 0;
+
+        try
+        {
+            using var file = TagLib.File.Create(info.FullName);
+            title = FirstOrFallback(file.Tag.Title, title);
+            artist = FirstOrFallback(file.Tag.FirstPerformer, artist);
+            album = FirstOrFallback(file.Tag.Album, album);
+            duration = (int)Math.Clamp(file.Properties.Duration.TotalSeconds, 0, int.MaxValue);
+            trackNumber = file.Tag.Track;
+            year = file.Tag.Year;
+        }
+        catch (TagLibException)
+        {
+            // Keep the file in the library with its filename as a fallback title.
+        }
+        catch (UnsupportedFormatException)
+        {
+            // Some containers may be discoverable before a metadata parser exists.
+        }
+
+        return new TrackItem
+        {
+            Title = title,
+            Artist = artist,
+            Album = album,
+            FileName = info.Name,
+            Format = info.Extension.TrimStart('.').ToUpperInvariant(),
+            FilePath = info.FullName,
+            FileSize = info.Length,
+            LastWriteUtcTicks = info.LastWriteTimeUtc.Ticks,
+            DurationSeconds = duration,
+            TrackNumber = trackNumber,
+            Year = year
+        };
+    }
+
+    private static string FirstOrFallback(string? value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
 }
 
 public sealed record ScanResult(int TrackCount, int SkippedEntries);
