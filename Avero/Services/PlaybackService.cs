@@ -123,6 +123,7 @@ public sealed class PlaybackService : IDisposable
         _isPlaying = false;
         _isOpening = false;
         _duration = TimeSpan.Zero;
+        LogPlaybackMemorySnapshot("playback-stopped");
     }
 
     public void Seek(TimeSpan position)
@@ -210,6 +211,7 @@ public sealed class PlaybackService : IDisposable
                 _isOpening = false;
                 _isPlaying = true;
                 output.Play();
+                LogPlaybackMemorySnapshot("libsndfile-start");
                 AppDiagnostics.LogEvent("AVP-1110", "Fallback decoder started.",
                     $"Engine: libsndfile via NAudio; Path: {_currentFilePath}; Format: {reader.WaveFormat}; " +
                     $"Duration: {_duration}; Primary failure: {primaryFailure}");
@@ -259,6 +261,7 @@ public sealed class PlaybackService : IDisposable
                 _isPlaying = true;
                 _ffmpegClock = Stopwatch.StartNew();
                 output.Play();
+                LogPlaybackMemorySnapshot("ffmpeg-start");
                 AppDiagnostics.LogEvent("AVP-1121", "FFmpeg fallback started.", $"Executable: {executable}; File: {_currentFilePath}; Output: 48000 Hz stereo float PCM.");
             }
             catch { output.Dispose(); ReleaseFfmpegProcess(); throw; }
@@ -327,6 +330,29 @@ public sealed class PlaybackService : IDisposable
         else MediaEnded?.Invoke();
     }
 
+    private void LogPlaybackMemorySnapshot(string phase)
+    {
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            process.Refresh();
+            var child = "none";
+            if (_ffmpegProcess is not null)
+            {
+                try
+                {
+                    _ffmpegProcess.Refresh();
+                    child = $"pid={_ffmpegProcess.Id};workingSetMB={_ffmpegProcess.WorkingSet64 / 1048576d:F1};privateMB={_ffmpegProcess.PrivateMemorySize64 / 1048576d:F1};cpuMs={_ffmpegProcess.TotalProcessorTime.TotalMilliseconds:F0}";
+                }
+                catch (Exception ex) { child = $"unavailable={ex.GetType().Name}"; }
+            }
+            AppDiagnostics.LogEvent("AVP-1130", "Playback resource snapshot",
+                $"Phase={phase};Engine={_engine};AppWorkingSetMB={process.WorkingSet64 / 1048576d:F1};" +
+                $"AppPrivateMB={process.PrivateMemorySize64 / 1048576d:F1};ManagedHeapMB={GC.GetTotalMemory(false) / 1048576d:F1};" +
+                $"Threads={process.Threads.Count};Handles={process.HandleCount};FFmpeg={child}");
+        }
+        catch (Exception ex) { AppDiagnostics.LogException("AVP-1131", $"Capturing playback resources ({phase})", ex); }
+    }
     private static string? FindFfmpegOnPath()
     {
         var value = Environment.GetEnvironmentVariable("PATH");
