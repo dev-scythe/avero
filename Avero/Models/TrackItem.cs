@@ -16,7 +16,5 @@ public sealed class TrackItem
     public string SizeLabel => FileSize < 1024 * 1024
         ? $"{FileSize / 1024d:0} KB"
         : $"{FileSize / (1024d * 1024d):0.0} MB";
-    public string DurationLabel => DurationSeconds <= 0
-        ? "—"
-        : TimeSpan.FromSeconds(DurationSeconds).ToString(DurationSeconds >= 3600 ? @"h:mm:ss" : @"m:ss");
+    public string DurationLabel => Avero.Services.DurationFormatter.FormatSeconds(DurationSeconds);
 }

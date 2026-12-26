@@ -303,33 +303,48 @@ public partial class MainWindow : Window
     {
         if (_closing || index < 0 || index >= _playQueue.Count) return;
         var track = _playQueue[index];
-        if (!System.IO.File.Exists(track.FilePath))
-        {
-            PlaybackStatusText.Text = "FILE MISSING";
-            NowPlayingTitleText.Text = track.Title;
-            NowPlayingArtistText.Text = "File is no longer available";
-            TryNextAvailableTrack(index + 1);
-            return;
-        }
 
-        _queueIndex = index;
-        NowPlayingTitleText.Text = track.Title;
-        NowPlayingArtistText.Text = track.Artist;
-        DurationText.Text = track.DurationLabel;
-        ElapsedText.Text = "0:00";
-        PlaybackProgress.Value = 0;
-        PlaybackStatusText.Text = "LOADING";
-        PlayPauseButton.Content = "Ⅱ";
-        PlayPauseButton.ToolTip = "Pause";
         try
         {
+            if (!System.IO.File.Exists(track.FilePath))
+            {
+                PlaybackStatusText.Text = "FILE MISSING";
+                NowPlayingTitleText.Text = track.Title;
+                NowPlayingArtistText.Text = "File is no longer available";
+                AppDiagnostics.LogEvent("AVP-1004", "Selected track no longer exists.",
+                    $"File: {track.FileName}; Format: {track.Format}");
+                TryNextAvailableTrack(index + 1);
+                return;
+            }
+
+            _queueIndex = index;
+            NowPlayingTitleText.Text = track.Title;
+            NowPlayingArtistText.Text = track.Artist;
+            DurationText.Text = track.DurationLabel;
+            ElapsedText.Text = "0:00";
+            PlaybackProgress.Value = 0;
+            PlaybackStatusText.Text = "LOADING";
+            PlayPauseButton.Content = "Ⅱ";
+            PlayPauseButton.ToolTip = "Pause";
+
             _playback.Open(track.FilePath);
             _playback.Volume = VolumeSlider.Value / 100d;
             _playbackTimer.Start();
+            AppDiagnostics.LogEvent("AVP-1000", "Playback open requested.",
+                $"File: {track.FileName}; Format: {track.Format}; Indexed duration: {track.DurationSeconds}s");
         }
         catch (Exception ex)
         {
-            Playback_PlaybackFailed(ex.Message);
+            _playbackTimer.Stop();
+            _playback.Stop();
+            PlayPauseButton.Content = "▶";
+            PlayPauseButton.ToolTip = "Play";
+            PlaybackStatusText.Text = "PLAYBACK ERROR";
+            var incident = AppDiagnostics.LogException("AVP-1001",
+                $"Preparing/opening track '{track.FileName}' (format {track.Format})", ex);
+            MessageBox.Show(this,
+                $"Avero couldn't start this track. The problem has been recorded.\n\nError: AVP-1001\nIncident: {incident}\n\nLog: {AppDiagnostics.CurrentLogPath}",
+                "Playback error", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -371,9 +386,14 @@ public partial class MainWindow : Window
         if (_closing) return;
         PlaybackStatusText.Text = "PLAYBACK ERROR";
         PlayPauseButton.Content = "▶";
+        PlayPauseButton.ToolTip = "Play";
         _playbackTimer.Stop();
         ScanStatusText.Text = "Could not play track";
-        MessageBox.Show(this, $"Avero couldn't play this track. It may be unsupported, damaged, or unavailable.\n\n{message}",
+        var track = _queueIndex >= 0 && _queueIndex < _playQueue.Count ? _playQueue[_queueIndex] : null;
+        AppDiagnostics.LogEvent("AVP-1002", message,
+            track is null ? "No active track" : $"File: {track.FileName}; Format: {track.Format}");
+        MessageBox.Show(this,
+            $"Avero couldn't play this track. It may be unsupported, damaged, or unavailable.\n\nError: AVP-1002\n{message}\n\nLog: {AppDiagnostics.CurrentLogPath}",
             "Playback error", MessageBoxButton.OK, MessageBoxImage.Warning);
         TryNextAvailableTrack(_queueIndex + 1);
     }
@@ -386,18 +406,27 @@ public partial class MainWindow : Window
     private void UpdatePlaybackProgress()
     {
         if (!_playback.HasMedia) return;
-        var position = _playback.Position;
-        var duration = _playback.Duration;
-        ElapsedText.Text = FormatTime(position);
-        if (duration > TimeSpan.Zero)
+        try
         {
-            DurationText.Text = FormatTime(duration);
-            PlaybackProgress.Value = Math.Clamp(position.TotalSeconds / duration.TotalSeconds * 100, 0, 100);
+            var position = _playback.Position;
+            var duration = _playback.Duration;
+            ElapsedText.Text = DurationFormatter.Format(position);
+            if (duration > TimeSpan.Zero)
+            {
+                DurationText.Text = DurationFormatter.Format(duration);
+                PlaybackProgress.Value = Math.Clamp(position.TotalSeconds / duration.TotalSeconds * 100, 0, 100);
+            }
+        }
+        catch (Exception ex)
+        {
+            _playbackTimer.Stop();
+            var incident = AppDiagnostics.LogException("AVP-1003", "Updating playback progress display", ex);
+            PlaybackStatusText.Text = "PLAYBACK ERROR";
+            MessageBox.Show(this,
+                $"Avero encountered a problem updating playback information.\n\nError: AVP-1003\nIncident: {incident}\n\nLog: {AppDiagnostics.CurrentLogPath}",
+                "Playback error", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
-
-    private static string FormatTime(TimeSpan time) =>
-        time.TotalHours >= 1 ? time.ToString(@"h:mm:ss") : time.ToString(@"m:ss");
 
     private void UpdateEmptyState() =>
         EmptyLibraryText.Visibility = _tracks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

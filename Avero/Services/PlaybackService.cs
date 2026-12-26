@@ -46,7 +46,16 @@ public sealed class PlaybackService : IDisposable
         _duration = TimeSpan.Zero;
         _player.Stop();
         _player.Close();
-        _player.Open(new Uri(Path.GetFullPath(filePath), UriKind.Absolute));
+        try
+        {
+            _player.Open(new Uri(Path.GetFullPath(filePath), UriKind.Absolute));
+        }
+        catch (Exception ex)
+        {
+            _isOpening = false;
+            AppDiagnostics.LogException("AVP-1100", $"MediaPlayer.Open failed for '{Path.GetFileName(filePath)}'", ex);
+            throw;
+        }
     }
 
     public void Play()
@@ -87,11 +96,24 @@ public sealed class PlaybackService : IDisposable
     private void Player_MediaOpened(object? sender, EventArgs e)
     {
         if (_disposed) return;
-        _duration = _player.NaturalDuration.HasTimeSpan ? _player.NaturalDuration.TimeSpan : TimeSpan.Zero;
-        _hasMedia = true;
-        _isOpening = false;
-        _player.Play();
-        _isPlaying = true;
+        try
+        {
+            _duration = _player.NaturalDuration.HasTimeSpan ? _player.NaturalDuration.TimeSpan : TimeSpan.Zero;
+            _hasMedia = true;
+            _isOpening = false;
+            _player.Play();
+            _isPlaying = true;
+            AppDiagnostics.LogEvent("AVP-1101", "MediaPlayer reported media opened.",
+                $"Duration: {_duration}; HasTimeSpan: {_player.NaturalDuration.HasTimeSpan}");
+        }
+        catch (Exception ex)
+        {
+            _hasMedia = false;
+            _isOpening = false;
+            _isPlaying = false;
+            AppDiagnostics.LogException("AVP-1102", "Handling MediaPlayer.MediaOpened", ex);
+            PlaybackFailed?.Invoke($"AVP-1102: {ex.Message}");
+        }
     }
 
     private void Player_MediaEnded(object? sender, EventArgs e)
@@ -107,7 +129,12 @@ public sealed class PlaybackService : IDisposable
         _hasMedia = false;
         _isPlaying = false;
         _isOpening = false;
-        PlaybackFailed?.Invoke(e.ErrorException?.Message ?? "Windows could not decode this audio file.");
+        var message = e.ErrorException?.Message ?? "Windows could not decode this audio file.";
+        if (e.ErrorException is not null)
+            AppDiagnostics.LogException("AVP-1103", "Windows MediaPlayer reported a media failure", e.ErrorException);
+        else
+            AppDiagnostics.LogEvent("AVP-1103", message);
+        PlaybackFailed?.Invoke($"AVP-1103: {message}");
     }
 
     private void ThrowIfDisposed()
