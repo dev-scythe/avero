@@ -4,6 +4,7 @@ using System.Windows.Media;
 using NAudio.CoreAudioApi;
 using NAudio.SoundFile;
 using NAudio.Wave;
+using System.Text.RegularExpressions;
 
 namespace Avero.Services;
 
@@ -281,7 +282,19 @@ public sealed class PlaybackService : IDisposable
         start.ArgumentList.Add("-ac"); start.ArgumentList.Add("2"); start.ArgumentList.Add("-ar"); start.ArgumentList.Add("48000");
         start.ArgumentList.Add("-f"); start.ArgumentList.Add("f32le"); start.ArgumentList.Add("-acodec"); start.ArgumentList.Add("pcm_f32le"); start.ArgumentList.Add("pipe:1");
         var process = new Process { StartInfo = start };
-        process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) AppDiagnostics.LogEvent("AVP-1123", "FFmpeg decoder message.", e.Data); };
+        process.ErrorDataReceived += (_, e) =>
+{
+    if (string.IsNullOrWhiteSpace(e.Data)) return;
+    var match = Regex.Match(e.Data, @"Duration:\s*(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)");
+    if (match.Success && double.TryParse(match.Groups[3].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
+    {
+        var hours = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var minutes = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+        _duration = TimeSpan.FromHours(hours) + TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(seconds);
+        AppDiagnostics.LogEvent("AVP-1126", "FFmpeg duration detected.", $"Duration: {_duration}; File: {_currentFilePath}");
+    }
+    AppDiagnostics.LogEvent("AVP-1123", "FFmpeg decoder message.", e.Data);
+};
         if (!process.Start()) { process.Dispose(); throw new InvalidOperationException("The detected FFmpeg executable could not be started."); }
         process.BeginErrorReadLine();
         _ffmpegProcess = process; _ffmpegPositionOffset = seek; _ffmpegClock = new Stopwatch();
