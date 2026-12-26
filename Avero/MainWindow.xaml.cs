@@ -30,7 +30,8 @@ public partial class MainWindow : Window
     private int _totalTracks;
     private int _queueIndex = -1;
     private bool _closing;
-    private PerformanceDiagnostics Diagnostics => (PerformanceDiagnostics)Application.Current.Properties["PerformanceDiagnostics"];
+    private PerformanceDiagnostics Diagnostics => Application.Current.Properties["PerformanceDiagnostics"] as PerformanceDiagnostics
+        ?? throw new InvalidOperationException("Performance diagnostics were not initialized during application startup.");
     private DiagnosticsPreferences _diagnosticsPreferences = new();
 
     public MainWindow()
