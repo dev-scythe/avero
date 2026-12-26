@@ -10,7 +10,8 @@ namespace Avero.Services;
 
 public sealed class PlaybackService : IDisposable
 {
-    private readonly MediaPlayer _player = new();
+    private MediaPlayer _player = new();
+    private long _sessionId;
     private SoundFileReader? _soundFileReader;
     private WasapiPlayer? _wasapiOutput;
     private Process? _ffmpegProcess;
@@ -57,9 +58,7 @@ public sealed class PlaybackService : IDisposable
 
     public PlaybackService()
     {
-        _player.MediaOpened += Player_MediaOpened;
-        _player.MediaEnded += Player_MediaEnded;
-        _player.MediaFailed += Player_MediaFailed;
+        AttachMediaPlayer(_player);
         _player.Volume = 0.7;
     }
 
@@ -69,6 +68,8 @@ public sealed class PlaybackService : IDisposable
         if (!File.Exists(filePath))
             throw new FileNotFoundException("The audio file could not be found.", filePath);
 
+        var session = Interlocked.Increment(ref _sessionId);
+        ReplaceMediaPlayer();
         ReleaseFallback();
         _isPlaying = false;
         _hasMedia = false;
@@ -143,7 +144,7 @@ public sealed class PlaybackService : IDisposable
 
     private void Player_MediaOpened(object? sender, EventArgs e)
     {
-        if (_disposed) return;
+        if (_disposed || !ReferenceEquals(sender, _player)) return;
         try
         {
             _duration = _player.NaturalDuration.HasTimeSpan ? _player.NaturalDuration.TimeSpan : TimeSpan.Zero;
@@ -168,14 +169,14 @@ public sealed class PlaybackService : IDisposable
 
     private void Player_MediaEnded(object? sender, EventArgs e)
     {
-        if (_disposed || _engine != PlaybackEngine.WindowsMediaPlayer) return;
+        if (_disposed || !ReferenceEquals(sender, _player) || _engine != PlaybackEngine.WindowsMediaPlayer) return;
         _isPlaying = false;
         MediaEnded?.Invoke();
     }
 
     private void Player_MediaFailed(object? sender, ExceptionEventArgs e)
     {
-        if (_disposed || _engine != PlaybackEngine.WindowsMediaPlayer) return;
+        if (_disposed || !ReferenceEquals(sender, _player) || _engine != PlaybackEngine.WindowsMediaPlayer) return;
         var message = e.ErrorException?.Message ?? "Windows could not decode this audio file.";
         if (e.ErrorException is not null)
             AppDiagnostics.LogException("AVP-1103",
@@ -512,6 +513,30 @@ public sealed class PlaybackService : IDisposable
         }
     }
 
+    private void AttachMediaPlayer(MediaPlayer player)
+    {
+        player.MediaOpened += Player_MediaOpened;
+        player.MediaEnded += Player_MediaEnded;
+        player.MediaFailed += Player_MediaFailed;
+    }
+
+    private void DetachMediaPlayer(MediaPlayer player)
+    {
+        player.MediaOpened -= Player_MediaOpened;
+        player.MediaEnded -= Player_MediaEnded;
+        player.MediaFailed -= Player_MediaFailed;
+    }
+
+    private void ReplaceMediaPlayer()
+    {
+        var previous = _player;
+        DetachMediaPlayer(previous);
+        try { previous.Stop(); } catch { }
+        try { previous.Close(); } catch { }
+        _player = new MediaPlayer { Volume = previous.Volume };
+        AttachMediaPlayer(_player);
+    }
+
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
     public void Dispose()
@@ -519,9 +544,7 @@ public sealed class PlaybackService : IDisposable
         if (_disposed) return;
         Stop();
         _disposed = true;
-        _player.MediaOpened -= Player_MediaOpened;
-        _player.MediaEnded -= Player_MediaEnded;
-        _player.MediaFailed -= Player_MediaFailed;
+        DetachMediaPlayer(_player);
         ReleaseFfmpegProcess();
     }
 }
