@@ -33,6 +33,11 @@ public partial class App : Application
         };
 
         base.OnStartup(e);
+        var preferences = DiagnosticsPreferences.Load();
+        var diagnostics = new PerformanceDiagnostics();
+        Current.Properties["PerformanceDiagnostics"] = diagnostics;
+        if (preferences.StartLoggingOnStartup)
+            diagnostics.Start("startup-setting");
         AppDiagnostics.LogEvent("AVO-9000", "Avero started",
             $"Version: {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version}");
     }
@@ -40,6 +45,8 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         AppDiagnostics.LogEvent("AVO-9001", "Avero exiting", $"Exit code: {e.ApplicationExitCode}");
+        if (Current.Properties["PerformanceDiagnostics"] is PerformanceDiagnostics diagnostics)
+            diagnostics.Dispose();
         base.OnExit(e);
     }
 }

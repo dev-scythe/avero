@@ -15,20 +15,20 @@
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom">
                     <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,12,0,12"/>
-                    <Button Content="Settings" IsEnabled="False"/>
+                    <Button x:Name="SettingsButton" Content="Settings" Click="SettingsButton_Click"/>
                     <TextBlock Text="AVERO · LIBRARY" FontSize="9" Foreground="#777B83" Margin="12,14,0,0"/>
                 </StackPanel>
                 <StackPanel>
                     <TextBlock Text="YOUR SPACE" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" Margin="10,0,0,10"/>
                     <Button Content="Home" Style="{StaticResource NavigationButton}" IsEnabled="False"/>
-                    <Button Content="Songs" Style="{StaticResource NavigationButton}" IsEnabled="False"/>
+                    <Button Content="Songs" Style="{StaticResource NavigationButton}" Click="SongsButton_Click"/>
                     <Button Content="Albums" Style="{StaticResource NavigationButton}" IsEnabled="False"/>
                     <Button Content="Artists" Style="{StaticResource NavigationButton}" IsEnabled="False"/>
                     <Button Content="Playlists" Style="{StaticResource NavigationButton}" IsEnabled="False"/>
                 </StackPanel>
             </DockPanel>
         </Border>
-        <Grid Grid.Row="0" Grid.Column="1" Margin="40,32,42,28">
+        <Grid x:Name="LibraryPage" Grid.Row="0" Grid.Column="1" Margin="40,32,42,28">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <StackPanel Grid.Row="0">
                 <TextBlock Text="YOUR COLLECTION" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
@@ -91,6 +91,29 @@
                 </DockPanel>
             </Grid>
         </Grid>
+        <ScrollViewer x:Name="SettingsPage" Grid.Row="0" Grid.Column="1" Margin="40,32,42,28" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+                <TextBlock Text="SETTINGS" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                <TextBlock Text="Advanced settings" FontSize="30" FontWeight="SemiBold" Margin="0,7,0,5"/>
+                <TextBlock Text="Control local diagnostics and export logs when troubleshooting." FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,24"/>
+                <Border Background="{StaticResource PanelBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Performance logging" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="LoggingStatusText" Text="Logging is inactive" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,14"/>
+                        <CheckBox x:Name="StartLoggingOnStartupCheckBox" Content="Start logging on app startup" Checked="StartLoggingOnStartup_Changed" Unchecked="StartLoggingOnStartup_Changed" Margin="0,0,0,14"/>
+                        <WrapPanel>
+                            <Button x:Name="StartLoggingButton" Content="Start Logging" Click="StartLoggingButton_Click" Padding="14,8" Margin="0,0,8,8"/>
+                            <Button x:Name="StopLoggingButton" Content="Stop Logging" Click="StopLoggingButton_Click" Padding="14,8" Margin="0,0,8,8"/>
+                            <Button Content="Take Snapshot" Click="SnapshotButton_Click" Padding="14,8" Margin="0,0,8,8"/>
+                            <Button Content="Save Logs" Click="SaveLogsButton_Click" Padding="14,8" Margin="0,0,8,8"/>
+                        </WrapPanel>
+                        <TextBlock Text="Optional performance logging samples CPU and memory about every 5 seconds. Events are buffered and flushed about every 2 seconds. Essential crash and error logging remains active even when this is stopped." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"/>
+                        <TextBlock x:Name="LogLocationText" Text="Logs are stored locally in your Avero app-data folder." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="Diagnostics are stored on this device only. Avero does not automatically upload logs." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+            </StackPanel>
+        </ScrollViewer>
         <Border Grid.Row="1" Grid.ColumnSpan="2" Background="#17191D" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="22,12">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="250"/><ColumnDefinition Width="*"/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>

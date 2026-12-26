@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using Avero.Models;
 using Avero.Services;
 using Microsoft.Win32;
+using System.IO;
 
 namespace Avero;
 
@@ -29,6 +30,8 @@ public partial class MainWindow : Window
     private int _totalTracks;
     private int _queueIndex = -1;
     private bool _closing;
+    private PerformanceDiagnostics Diagnostics => (PerformanceDiagnostics)Application.Current.Properties["PerformanceDiagnostics"];
+    private DiagnosticsPreferences _diagnosticsPreferences = new();
 
     public MainWindow()
     {
@@ -46,10 +49,16 @@ public partial class MainWindow : Window
         _playback.MediaEnded += Playback_MediaEnded;
         _playback.PlaybackFailed += Playback_PlaybackFailed;
         Loaded += MainWindow_Loaded;
+        Activated += (_, _) => Diagnostics.SetForeground(true);
+        Deactivated += (_, _) => Diagnostics.SetForeground(false);
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        _diagnosticsPreferences = DiagnosticsPreferences.Load();
+        StartLoggingOnStartupCheckBox.IsChecked = _diagnosticsPreferences.StartLoggingOnStartup;
+        LogLocationText.Text = $"Log folder: {AppDiagnostics.LogDirectoryPath}";
+        RefreshDiagnosticsControls();
         AddFolderButton.IsEnabled = false;
         ScanStatusText.Text = "Loading library…";
         try
@@ -72,6 +81,80 @@ public partial class MainWindow : Window
             AddFolderButton.IsEnabled = true;
             UpdateEmptyState();
         }
+    }
+
+    private void SettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        LibraryPage.Visibility = Visibility.Collapsed;
+        SettingsPage.Visibility = Visibility.Visible;
+        RefreshDiagnosticsControls();
+    }
+
+    private void SongsButton_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsPage.Visibility = Visibility.Collapsed;
+        LibraryPage.Visibility = Visibility.Visible;
+    }
+
+    private void StartLoggingOnStartup_Changed(object sender, RoutedEventArgs e)
+    {
+        if (StartLoggingOnStartupCheckBox is null) return;
+        _diagnosticsPreferences.StartLoggingOnStartup = StartLoggingOnStartupCheckBox.IsChecked == true;
+        try { _diagnosticsPreferences.Save(); }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Avero settings", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
+    private void StartLoggingButton_Click(object sender, RoutedEventArgs e)
+    {
+        Diagnostics.Start("manual");
+        Diagnostics.LogStorageSnapshot();
+        RefreshDiagnosticsControls();
+    }
+
+    private void StopLoggingButton_Click(object sender, RoutedEventArgs e)
+    {
+        Diagnostics.Stop("manual");
+        RefreshDiagnosticsControls();
+    }
+
+    private void SnapshotButton_Click(object sender, RoutedEventArgs e)
+    {
+        Diagnostics.Snapshot();
+        Diagnostics.LogStorageSnapshot();
+        RefreshDiagnosticsControls();
+    }
+
+    private void SaveLogsButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var directory = AppDiagnostics.LogDirectoryPath;
+            if (!Directory.Exists(directory) || !Directory.EnumerateFiles(directory, "*.log").Any())
+            {
+                MessageBox.Show(this, "There are no log files to export yet.", "Save logs", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var picker = new SaveFileDialog
+            {
+                Title = "Save Avero diagnostics",
+                FileName = $"Avero-logs-{DateTime.Now:yyyyMMdd-HHmmss}.zip",
+                Filter = "ZIP archive (*.zip)|*.zip"
+            };
+            if (picker.ShowDialog(this) != true) return;
+            if (File.Exists(picker.FileName)) File.Delete(picker.FileName);
+            System.IO.Compression.ZipFile.CreateFromDirectory(directory, picker.FileName);
+            MessageBox.Show(this, "Logs exported successfully.", "Save logs", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Save logs", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
+    private void RefreshDiagnosticsControls()
+    {
+        if (LoggingStatusText is null) return;
+        var running = Diagnostics.IsRunning;
+        LoggingStatusText.Text = running ? "Performance logging is active" : "Performance logging is inactive";
+        StartLoggingButton.IsEnabled = !running;
+        StopLoggingButton.IsEnabled = running;
     }
 
     private async void AddFolderButton_Click(object sender, RoutedEventArgs e)
@@ -105,7 +188,9 @@ public partial class MainWindow : Window
 
         try
         {
+            Diagnostics.RecordOperation("library-scan", "start", folderPath);
             var result = await _scanner.ScanAsync(folderPath, progress, token);
+            Diagnostics.RecordOperation("library-scan", "complete", $"tracks={result.Tracks.Count} skipped={result.SkippedEntries}");
             token.ThrowIfCancellationRequested();
             await _repository.ReplaceFolderScanAsync(folderPath, result.Tracks, result.SkippedEntries > 0, token);
             token.ThrowIfCancellationRequested();
@@ -327,6 +412,7 @@ public partial class MainWindow : Window
             PlayPauseButton.Content = "Ⅱ";
             PlayPauseButton.ToolTip = "Pause";
 
+            Diagnostics.RecordOperation("playback-open", "start", $"format={track.Format} file={track.FileName}");
             _playback.Open(track.FilePath);
             _playback.Volume = VolumeSlider.Value / 100d;
             _playbackTimer.Start();
@@ -440,10 +526,12 @@ public partial class MainWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         _closing = true;
+        Diagnostics.SetForeground(false);
         _searchTimer.Stop();
         _playbackTimer.Stop();
         _scanCancellation?.Cancel();
         _pageCancellation?.Cancel();
+        Diagnostics.RecordOperation("shutdown", "begin");
         _playback.Dispose();
         base.OnClosing(e);
     }

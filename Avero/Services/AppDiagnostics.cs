@@ -12,6 +12,7 @@ namespace Avero.Services;
 public static class AppDiagnostics
 {
     private static readonly object Sync = new();
+    public static string LogDirectoryPath => LogDirectory;
     private static readonly string LogDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Avero", "Logs");
 
@@ -52,6 +53,8 @@ public static class AppDiagnostics
                       $"{message}{Environment.NewLine}{new string('-', 72)}{Environment.NewLine}";
         Write(details);
     }
+
+    public static void LogRaw(string record) => Write(record + Environment.NewLine);
 
     private static void Write(string record)
     {
