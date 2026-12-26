@@ -339,6 +339,7 @@ public sealed class PlaybackService : IDisposable
         public FfmpegWaveProvider(Stream stream, WaveFormat format) { _stream = stream; WaveFormat = format; }
         public WaveFormat WaveFormat { get; }
         public int Read(byte[] buffer, int offset, int count) => _stream.Read(buffer, offset, count);
+        public int Read(Span<byte> buffer) => _stream.Read(buffer);
     }
 
     private void Fallback_PlaybackStopped(object? sender, StoppedEventArgs e)
