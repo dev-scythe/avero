@@ -30,10 +30,30 @@ jobs:
         run: dotnet build .\Avero\Avero.csproj -c Release -p:Platform=x64 --no-restore
       - name: Publish self-contained x64 app
         run: dotnet publish .\Avero\Avero.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -o .\artifacts\Avero
+      - name: Download and verify libsndfile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2-win64.zip'
+          $expected = '2173935c0c1ed13cf627951d34483f9d405ead2eb473190461c42ba220643a3f'
+          $archive = Join-Path $env:RUNNER_TEMP 'libsndfile-1.2.2-win64.zip'
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $archive).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "libsndfile archive SHA-256 mismatch: $actual" }
+          $extract = Join-Path $env:RUNNER_TEMP 'libsndfile-1.2.2'
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $native = Join-Path $extract 'libsndfile-1.2.2-win64\bin\sndfile.dll'
+          if (-not (Test-Path $native)) { throw "Expected native library not found: $native" }
+          Copy-Item $native (Join-Path (Resolve-Path '.\artifacts\Avero') 'sndfile.dll')
+          $license = Join-Path $extract 'libsndfile-1.2.2-win64\COPYING'
+          if (Test-Path $license) {
+            New-Item -ItemType Directory -Force -Path '.\artifacts\Avero\licenses' | Out-Null
+            Copy-Item $license '.\artifacts\Avero\licenses\libsndfile-COPYING.txt'
+          }
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
-          name: Avero-wpf-foundation-x64
+          name: Avero-playback-libsndfile-x64
           path: artifacts/Avero/
           if-no-files-found: error
           retention-days: 14
