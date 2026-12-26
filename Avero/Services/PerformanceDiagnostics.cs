@@ -82,7 +82,18 @@ public sealed class PerformanceDiagnostics : IDisposable
     public void RecordOperation(string name, string phase, string? details = null)
     {
         lock (_sync)
-            if (IsRunning) Append($"OPERATION name={name} phase={phase} details={details}");
+        {
+            if (!IsRunning || _disposed) return;
+            string resourceSnapshot;
+            try
+            {
+                _process.Refresh();
+                resourceSnapshot = $"workingSetMB={ToMb(_process.WorkingSet64):F1} privateMB={ToMb(_process.PrivateMemorySize64):F1} " +
+                    $"managedHeapMB={ToMb(GC.GetTotalMemory(false)):F1} threads={_process.Threads.Count} handles={_process.HandleCount}";
+            }
+            catch (Exception ex) { resourceSnapshot = $"resourceSnapshotUnavailable={ex.GetType().Name}"; }
+            Append($"COMPONENT_EVENT component={name} phase={phase} {resourceSnapshot} details={details}");
+        }
     }
 
     private void Tick(object? state)
