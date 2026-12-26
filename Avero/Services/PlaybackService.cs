@@ -247,6 +247,7 @@ public sealed class PlaybackService : IDisposable
         }
         try
         {
+            _duration = TimeSpan.Zero;
             StartFfmpegProcess(executable, TimeSpan.Zero);
             var output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
             try
@@ -256,7 +257,6 @@ public sealed class PlaybackService : IDisposable
                 output.PlaybackStopped += Ffmpeg_PlaybackStopped;
                 _wasapiOutput = output;
                 _engine = PlaybackEngine.Ffmpeg;
-                _duration = TimeSpan.Zero;
                 _hasMedia = true;
                 _isOpening = false;
                 _isPlaying = true;
@@ -279,7 +279,7 @@ public sealed class PlaybackService : IDisposable
     {
         ReleaseFfmpegProcess();
         var start = new ProcessStartInfo { FileName = executable, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        start.ArgumentList.Add("-nostdin"); start.ArgumentList.Add("-hide_banner"); start.ArgumentList.Add("-loglevel"); start.ArgumentList.Add("error");
+        start.ArgumentList.Add("-nostdin"); start.ArgumentList.Add("-hide_banner"); start.ArgumentList.Add("-loglevel"); start.ArgumentList.Add("info"); start.ArgumentList.Add("-nostats");
         if (seek > TimeSpan.Zero) { start.ArgumentList.Add("-ss"); start.ArgumentList.Add(seek.TotalSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)); }
         start.ArgumentList.Add("-i"); start.ArgumentList.Add(_currentFilePath!);
         start.ArgumentList.Add("-map"); start.ArgumentList.Add("0:a:0"); start.ArgumentList.Add("-vn"); start.ArgumentList.Add("-sn"); start.ArgumentList.Add("-dn");
