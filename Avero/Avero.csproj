@@ -18,5 +18,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.0" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <PackageReference Include="TagLibSharp" Version="2.3.0" />
+    <PackageReference Include="NAudio.SoundFile" Version="3.4.0" />
+    <PackageReference Include="NAudio.Wasapi" Version="3.4.0" />
   </ItemGroup>
 </Project>
