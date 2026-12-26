@@ -153,8 +153,8 @@ public sealed class PlaybackService : IDisposable
             _hasMedia = true;
             _isOpening = false;
             _engine = PlaybackEngine.WindowsMediaPlayer;
-            _player.Play();
             StartWindowsMediaPlayerFadeIn();
+            _player.Play();
             _isPlaying = true;
             LogPlaybackMemorySnapshot("windows-media-player-start");
             AppDiagnostics.LogEvent("AVP-1101", "MediaPlayer opened track.",
