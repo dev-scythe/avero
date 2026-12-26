@@ -89,6 +89,14 @@ public partial class MainWindow : Window
         LibraryPage.Visibility = Visibility.Collapsed;
         SettingsPage.Visibility = Visibility.Visible;
         RefreshDiagnosticsControls();
+        RefreshFfmpegStatus();
+    }
+
+    private void RefreshFfmpegStatus()
+    {
+        var path = PlaybackService.DetectedFfmpegPath;
+        FfmpegStatusPanel.Visibility = path is null ? Visibility.Collapsed : Visibility.Visible;
+        if (path is not null) FfmpegPathText.Text = path;
     }
 
     private void SongsButton_Click(object sender, RoutedEventArgs e)
