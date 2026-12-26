@@ -295,7 +295,7 @@ public sealed class PlaybackService : IDisposable
             _ffmpegPositionOffset = seek;
             _ffmpegClock = new Stopwatch();
             _ffmpegProvider = new FfmpegWaveProvider(process.StandardOutput.BaseStream,
-                WaveFormat.CreateIeeeFloatWaveFormat(48000, 2));
+                WaveFormat.CreateIeeeFloatWaveFormat(48000, 2), fadeInDuration: TimeSpan.FromMilliseconds(15));
             process.BeginErrorReadLine();
         }
         catch
@@ -429,12 +429,50 @@ public sealed class PlaybackService : IDisposable
     private sealed class FfmpegWaveProvider : IWaveProvider, IDisposable
     {
         private Stream? _stream;
-        public FfmpegWaveProvider(Stream stream, WaveFormat format) { _stream = stream; WaveFormat = format; }
+        private long _fadeInFramesRemaining;
+        private readonly long _fadeInFramesTotal;
+
+        public FfmpegWaveProvider(Stream stream, WaveFormat format, TimeSpan fadeInDuration)
+        {
+            if (format.Encoding != WaveFormatEncoding.IeeeFloat || format.BitsPerSample != 32)
+                throw new ArgumentException("The FFmpeg fade provider requires 32-bit float PCM.", nameof(format));
+            _stream = stream;
+            WaveFormat = format;
+            _fadeInFramesTotal = Math.Max(1, (long)Math.Ceiling(fadeInDuration.TotalSeconds * format.SampleRate));
+            _fadeInFramesRemaining = _fadeInFramesTotal;
+        }
+
         public WaveFormat WaveFormat { get; }
-        public int Read(byte[] buffer, int offset, int count) =>
-            (_stream ?? Stream.Null).Read(buffer, offset, count);
-        public int Read(Span<byte> buffer) =>
-            (_stream ?? Stream.Null).Read(buffer);
+
+        public int Read(byte[] buffer, int offset, int count)
+        {
+            var read = (_stream ?? Stream.Null).Read(buffer, offset, count);
+            ApplyFade(buffer.AsSpan(offset, read));
+            return read;
+        }
+
+        public int Read(Span<byte> buffer)
+        {
+            var read = (_stream ?? Stream.Null).Read(buffer);
+            ApplyFade(buffer[..read]);
+            return read;
+        }
+
+        private void ApplyFade(Span<byte> bytes)
+        {
+            var sampleCount = bytes.Length / sizeof(float);
+            var samples = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(bytes[..(sampleCount * sizeof(float))]);
+            var channels = Math.Max(1, WaveFormat.Channels);
+            for (var i = 0; i < samples.Length; i++)
+            {
+                if (_fadeInFramesRemaining <= 0) break;
+                var frame = _fadeInFramesTotal - _fadeInFramesRemaining;
+                var gain = Math.Clamp((double)frame / _fadeInFramesTotal, 0d, 1d);
+                samples[i] *= (float)gain;
+                if ((i + 1) % channels == 0) _fadeInFramesRemaining--;
+            }
+        }
+
         public void Dispose()
         {
             var stream = Interlocked.Exchange(ref _stream, null);
