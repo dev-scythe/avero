@@ -151,6 +151,7 @@ public sealed class PlaybackService : IDisposable
             _engine = PlaybackEngine.WindowsMediaPlayer;
             _player.Play();
             _isPlaying = true;
+            LogPlaybackMemorySnapshot("windows-media-player-start");
             AppDiagnostics.LogEvent("AVP-1101", "MediaPlayer opened track.",
                 $"Engine: Windows MediaPlayer; Path: {_currentFilePath}; Duration: {_duration}");
         }
