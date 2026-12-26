@@ -14,6 +14,7 @@ public sealed class PlaybackService : IDisposable
     private SoundFileReader? _soundFileReader;
     private WasapiPlayer? _wasapiOutput;
     private Process? _ffmpegProcess;
+    private DataReceivedEventHandler? _ffmpegErrorHandler;
     private FfmpegWaveProvider? _ffmpegProvider;
     private Stopwatch? _ffmpegClock;
     private TimeSpan _ffmpegPositionOffset;
@@ -286,23 +287,27 @@ public sealed class PlaybackService : IDisposable
         start.ArgumentList.Add("-ac"); start.ArgumentList.Add("2"); start.ArgumentList.Add("-ar"); start.ArgumentList.Add("48000");
         start.ArgumentList.Add("-f"); start.ArgumentList.Add("f32le"); start.ArgumentList.Add("-acodec"); start.ArgumentList.Add("pcm_f32le"); start.ArgumentList.Add("pipe:1");
         var process = new Process { StartInfo = start };
-        process.ErrorDataReceived += (_, e) =>
-{
-    if (string.IsNullOrWhiteSpace(e.Data)) return;
-    var match = Regex.Match(e.Data, @"Duration:\s*(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)");
-    if (match.Success && double.TryParse(match.Groups[3].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
-    {
-        var hours = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-        var minutes = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
-        _duration = TimeSpan.FromHours(hours) + TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(seconds);
-        AppDiagnostics.LogEvent("AVP-1126", "FFmpeg duration detected.", $"Duration: {_duration}; File: {_currentFilePath}");
-    }
-    AppDiagnostics.LogEvent("AVP-1123", "FFmpeg decoder message.", e.Data);
-};
-        if (!process.Start()) { process.Dispose(); throw new InvalidOperationException("The detected FFmpeg executable could not be started."); }
-        process.BeginErrorReadLine();
-        _ffmpegProcess = process; _ffmpegPositionOffset = seek; _ffmpegClock = new Stopwatch();
-        _ffmpegProvider = new FfmpegWaveProvider(process.StandardOutput.BaseStream, WaveFormat.CreateIeeeFloatWaveFormat(48000, 2));
+        _ffmpegErrorHandler = FfmpegProcess_ErrorDataReceived;
+        process.ErrorDataReceived += _ffmpegErrorHandler;
+        try
+        {
+            if (!process.Start())
+                throw new InvalidOperationException("The detected FFmpeg executable could not be started.");
+            _ffmpegProcess = process;
+            _ffmpegPositionOffset = seek;
+            _ffmpegClock = new Stopwatch();
+            _ffmpegProvider = new FfmpegWaveProvider(process.StandardOutput.BaseStream,
+                WaveFormat.CreateIeeeFloatWaveFormat(48000, 2));
+            process.BeginErrorReadLine();
+        }
+        catch
+        {
+            process.ErrorDataReceived -= _ffmpegErrorHandler;
+            _ffmpegErrorHandler = null;
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+            process.Dispose();
+            throw;
+        }
     }
 
     private void RestartFfmpegAt(TimeSpan target)
@@ -366,20 +371,77 @@ public sealed class PlaybackService : IDisposable
         return null;
     }
 
-    private void ReleaseFfmpegProcess()
+    private void FfmpegProcess_ErrorDataReceived(object sender, DataReceivedEventArgs e)
     {
-        _ffmpegClock?.Stop(); _ffmpegClock = null; _ffmpegProvider = null;
-        var process = _ffmpegProcess; _ffmpegProcess = null;
-        if (process is not null) { try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { } process.Dispose(); }
+        if (string.IsNullOrWhiteSpace(e.Data)) return;
+        var match = Regex.Match(e.Data, @"Duration:\s*(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)");
+        if (match.Success && double.TryParse(match.Groups[3].Value, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var seconds))
+        {
+            var hours = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            var minutes = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            _duration = TimeSpan.FromHours(hours) + TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(seconds);
+            AppDiagnostics.LogEvent("AVP-1126", "FFmpeg duration detected.",
+                $"Duration: {_duration}; File: {_currentFilePath}");
+        }
+        AppDiagnostics.LogEvent("AVP-1123", "FFmpeg decoder message.", e.Data);
     }
 
-    private sealed class FfmpegWaveProvider : IWaveProvider
+    private void ReleaseFfmpegProcess()
     {
-        private readonly Stream _stream;
+        _ffmpegClock?.Stop();
+        _ffmpegClock = null;
+
+        var provider = _ffmpegProvider;
+        _ffmpegProvider = null;
+        provider?.Dispose();
+
+        var process = _ffmpegProcess;
+        _ffmpegProcess = null;
+        if (process is null) return;
+
+        try
+        {
+            if (_ffmpegErrorHandler is not null)
+                process.ErrorDataReceived -= _ffmpegErrorHandler;
+            try { process.CancelErrorRead(); } catch (InvalidOperationException) { }
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    process.WaitForExit(1000);
+                }
+            }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                AppDiagnostics.LogException("AVP-1127", "Stopping FFmpeg process.", ex);
+            }
+            try { process.StandardOutput.BaseStream.Dispose(); } catch (InvalidOperationException) { }
+            try { process.StandardError.Dispose(); } catch (InvalidOperationException) { }
+        }
+        finally
+        {
+            _ffmpegErrorHandler = null;
+            process.Dispose();
+        }
+    }
+
+    private sealed class FfmpegWaveProvider : IWaveProvider, IDisposable
+    {
+        private Stream? _stream;
         public FfmpegWaveProvider(Stream stream, WaveFormat format) { _stream = stream; WaveFormat = format; }
         public WaveFormat WaveFormat { get; }
-        public int Read(byte[] buffer, int offset, int count) => _stream.Read(buffer, offset, count);
-        public int Read(Span<byte> buffer) => _stream.Read(buffer);
+        public int Read(byte[] buffer, int offset, int count) =>
+            (_stream ?? Stream.Null).Read(buffer, offset, count);
+        public int Read(Span<byte> buffer) =>
+            (_stream ?? Stream.Null).Read(buffer);
+        public void Dispose()
+        {
+            var stream = Interlocked.Exchange(ref _stream, null);
+            stream?.Dispose();
+        }
     }
 
     private void Fallback_PlaybackStopped(object? sender, StoppedEventArgs e)
@@ -404,15 +466,28 @@ public sealed class PlaybackService : IDisposable
         var ffmpegActive = _engine == PlaybackEngine.Ffmpeg;
         _wasapiOutput = null;
         _soundFileReader = null;
+
         if (output is not null)
         {
             _stoppingFallback = true;
             output.PlaybackStopped -= Fallback_PlaybackStopped;
-            try { output.Stop(); } catch (Exception ex) { AppDiagnostics.LogException("AVP-1113", "Stopping fallback output.", ex); }
-            output.Dispose();
-            _stoppingFallback = false;
+            output.PlaybackStopped -= Ffmpeg_PlaybackStopped;
+            try
+            {
+                try { output.Stop(); }
+                catch (Exception ex) { AppDiagnostics.LogException("AVP-1113", "Stopping fallback output.", ex); }
+            }
+            finally
+            {
+                try { output.Dispose(); }
+                catch (Exception ex) { AppDiagnostics.LogException("AVP-1114", "Disposing fallback output.", ex); }
+                _stoppingFallback = false;
+            }
         }
-        reader?.Dispose();
+
+        try { reader?.Dispose(); }
+        catch (Exception ex) { AppDiagnostics.LogException("AVP-1115", "Disposing libsndfile reader.", ex); }
+
         if (ffmpegActive) ReleaseFfmpegProcess();
     }
 
