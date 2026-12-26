@@ -1,6 +1,7 @@
 using System.IO;
 using System.Diagnostics;
 using System.Windows.Media;
+using System.Windows.Threading;
 using NAudio.CoreAudioApi;
 using NAudio.SoundFile;
 using NAudio.Wave;
@@ -26,6 +27,10 @@ public sealed class PlaybackService : IDisposable
     private TimeSpan _duration;
     private string? _currentFilePath;
     private PlaybackEngine _engine;
+    private double _targetVolume = 0.7;
+    private double _wmpFadeGain = 1;
+    private DispatcherTimer? _wmpFadeTimer;
+    private Stopwatch? _wmpFadeClock;
 
     private enum PlaybackEngine { None, WindowsMediaPlayer, Libsndfile, Ffmpeg }
 
@@ -46,12 +51,12 @@ public sealed class PlaybackService : IDisposable
     public TimeSpan Duration => _duration;
     public double Volume
     {
-        get => _engine is PlaybackEngine.Libsndfile or PlaybackEngine.Ffmpeg ? _wasapiOutput?.Volume ?? 0.7f : _player.Volume;
+        get => _targetVolume;
         set
         {
-            var volume = (float)Math.Clamp(value, 0, 1);
-            _player.Volume = volume;
-            if (_wasapiOutput is not null) _wasapiOutput.Volume = volume;
+            _targetVolume = Math.Clamp(value, 0, 1);
+            _player.Volume = _targetVolume * _wmpFadeGain;
+            if (_wasapiOutput is not null) _wasapiOutput.Volume = (float)_targetVolume;
         }
     }
 
@@ -149,6 +154,7 @@ public sealed class PlaybackService : IDisposable
             _isOpening = false;
             _engine = PlaybackEngine.WindowsMediaPlayer;
             _player.Play();
+            StartWindowsMediaPlayerFadeIn();
             _isPlaying = true;
             LogPlaybackMemorySnapshot("windows-media-player-start");
             AppDiagnostics.LogEvent("AVP-1101", "MediaPlayer opened track.",
@@ -201,7 +207,7 @@ public sealed class PlaybackService : IDisposable
             try
             {
                 output.Init(new FloatFadeInWaveProvider(reader, TimeSpan.FromMilliseconds(15)));
-                output.Volume = (float)Math.Clamp(_player.Volume, 0, 1);
+                output.Volume = (float)_targetVolume;
                 output.PlaybackStopped += Fallback_PlaybackStopped;
                 _soundFileReader = reader;
                 _wasapiOutput = output;
@@ -319,7 +325,7 @@ public sealed class PlaybackService : IDisposable
             _stoppingFallback = false;
             StartFfmpegProcess(DetectedFfmpegPath, target);
             var output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
-            output.Init(_ffmpegProvider!); output.Volume = (float)Math.Clamp(_player.Volume, 0, 1);
+            output.Init(_ffmpegProvider!); output.Volume = (float)_targetVolume;
             output.PlaybackStopped += Ffmpeg_PlaybackStopped; _wasapiOutput = output;
             if (resume) { _ffmpegClock!.Start(); output.Play(); }
         }
@@ -589,6 +595,42 @@ public sealed class PlaybackService : IDisposable
         }
     }
 
+    private void StartWindowsMediaPlayerFadeIn()
+    {
+        CancelWindowsMediaPlayerFade();
+        _wmpFadeGain = 0;
+        _player.Volume = 0;
+        _wmpFadeClock = Stopwatch.StartNew();
+        _wmpFadeTimer = new DispatcherTimer(DispatcherPriority.Render)
+        {
+            Interval = TimeSpan.FromMilliseconds(10)
+        };
+        _wmpFadeTimer.Tick += WindowsMediaPlayerFade_Tick;
+        _wmpFadeTimer.Start();
+    }
+
+    private void WindowsMediaPlayerFade_Tick(object? sender, EventArgs e)
+    {
+        var elapsed = _wmpFadeClock?.Elapsed ?? TimeSpan.FromMilliseconds(120);
+        _wmpFadeGain = Math.Clamp(elapsed.TotalMilliseconds / 120d, 0d, 1d);
+        _player.Volume = _targetVolume * _wmpFadeGain;
+        if (_wmpFadeGain >= 1) CancelWindowsMediaPlayerFade();
+    }
+
+    private void CancelWindowsMediaPlayerFade()
+    {
+        if (_wmpFadeTimer is not null)
+        {
+            _wmpFadeTimer.Stop();
+            _wmpFadeTimer.Tick -= WindowsMediaPlayerFade_Tick;
+            _wmpFadeTimer = null;
+        }
+        _wmpFadeClock?.Stop();
+        _wmpFadeClock = null;
+        _wmpFadeGain = 1;
+        if (!_disposed) _player.Volume = _targetVolume;
+    }
+
     private void AttachMediaPlayer(MediaPlayer player)
     {
         player.MediaOpened += Player_MediaOpened;
@@ -605,11 +647,12 @@ public sealed class PlaybackService : IDisposable
 
     private void ReplaceMediaPlayer()
     {
+        CancelWindowsMediaPlayerFade();
         var previous = _player;
         DetachMediaPlayer(previous);
         try { previous.Stop(); } catch { }
         try { previous.Close(); } catch { }
-        _player = new MediaPlayer { Volume = previous.Volume };
+        _player = new MediaPlayer { Volume = _targetVolume };
         AttachMediaPlayer(_player);
     }
 
