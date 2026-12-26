@@ -454,7 +454,7 @@ public sealed class PlaybackService : IDisposable
 
         public int Read(byte[] buffer, int offset, int count)
         {
-            var read = _source.Read(buffer, offset, count);
+            var read = _source.Read(buffer.AsSpan(offset, count));
             ApplyFade(buffer.AsSpan(offset, read));
             return read;
         }
