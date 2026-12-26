@@ -390,12 +390,18 @@ public partial class MainWindow : Window
         _playbackTimer.Stop();
         ScanStatusText.Text = "Could not play track";
         var track = _queueIndex >= 0 && _queueIndex < _playQueue.Count ? _playQueue[_queueIndex] : null;
+        _playback.Stop();
+        PlayPauseButton.Content = "▶";
+        PlayPauseButton.ToolTip = "Play";
         AppDiagnostics.LogEvent("AVP-1002", message,
-            track is null ? "No active track" : $"File: {track.FileName}; Format: {track.Format}");
+            track is null
+                ? $"No active track; Queue index: {_queueIndex}; Queue count: {_playQueue.Count}"
+                : $"File: {track.FileName}; Full path: {track.FilePath}; Format: {track.Format}; " +
+                  $"Exists now: {System.IO.File.Exists(track.FilePath)}; Queue index: {_queueIndex}; " +
+                  $"Queue count: {_playQueue.Count}; Automatic advance: disabled");
         MessageBox.Show(this,
-            $"Avero couldn't play this track. It may be unsupported, damaged, or unavailable.\n\nError: AVP-1002\n{message}\n\nLog: {AppDiagnostics.CurrentLogPath}",
-            "Playback error", MessageBoxButton.OK, MessageBoxImage.Warning);
-        TryNextAvailableTrack(_queueIndex + 1);
+            $"Avero couldn't play this track. Playback has stopped to prevent repeated failures.\n\nError: AVP-1002\n{message}\n\nLog: {AppDiagnostics.CurrentLogPath}",
+            "Playback stopped", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
