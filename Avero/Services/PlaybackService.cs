@@ -10,7 +10,7 @@ public sealed class PlaybackService : IDisposable
 {
     private readonly MediaPlayer _player = new();
     private SoundFileReader? _soundFileReader;
-    private WasapiOut? _wasapiOutput;
+    private WasapiPlayer? _wasapiOutput;
     private bool _disposed;
     private bool _hasMedia;
     private bool _isPlaying;
@@ -182,7 +182,7 @@ public sealed class PlaybackService : IDisposable
         try
         {
             var reader = new SoundFileReader(_currentFilePath);
-            var output = new WasapiOut(AudioClientShareMode.Shared, 100);
+            var output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
             try
             {
                 output.Init(reader);
