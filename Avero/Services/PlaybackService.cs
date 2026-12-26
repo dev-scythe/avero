@@ -1,4 +1,5 @@
 using System.IO;
+using System.Diagnostics;
 using System.Windows.Media;
 using NAudio.CoreAudioApi;
 using NAudio.SoundFile;
@@ -11,6 +12,10 @@ public sealed class PlaybackService : IDisposable
     private readonly MediaPlayer _player = new();
     private SoundFileReader? _soundFileReader;
     private WasapiPlayer? _wasapiOutput;
+    private Process? _ffmpegProcess;
+    private FfmpegWaveProvider? _ffmpegProvider;
+    private Stopwatch? _ffmpegClock;
+    private TimeSpan _ffmpegPositionOffset;
     private bool _disposed;
     private bool _hasMedia;
     private bool _isPlaying;
@@ -20,7 +25,9 @@ public sealed class PlaybackService : IDisposable
     private string? _currentFilePath;
     private PlaybackEngine _engine;
 
-    private enum PlaybackEngine { None, WindowsMediaPlayer, Libsndfile }
+    private enum PlaybackEngine { None, WindowsMediaPlayer, Libsndfile, Ffmpeg }
+
+    public static string? DetectedFfmpegPath { get; } = FindFfmpegOnPath();
 
     public event Action? MediaEnded;
     public event Action<string>? PlaybackFailed;
@@ -28,12 +35,16 @@ public sealed class PlaybackService : IDisposable
     public bool HasMedia => _hasMedia;
     public bool IsPlaying => _isPlaying;
     public bool IsOpening => _isOpening;
-    public TimeSpan Position => !_hasMedia ? TimeSpan.Zero :
-        _engine == PlaybackEngine.Libsndfile ? _soundFileReader?.CurrentTime ?? TimeSpan.Zero : _player.Position;
+    public TimeSpan Position => !_hasMedia ? TimeSpan.Zero : _engine switch
+    {
+        PlaybackEngine.Libsndfile => _soundFileReader?.CurrentTime ?? TimeSpan.Zero,
+        PlaybackEngine.Ffmpeg => _ffmpegPositionOffset + (_ffmpegClock?.Elapsed ?? TimeSpan.Zero),
+        _ => _player.Position
+    };
     public TimeSpan Duration => _duration;
     public double Volume
     {
-        get => _engine == PlaybackEngine.Libsndfile ? _wasapiOutput?.Volume ?? 0.7f : _player.Volume;
+        get => _engine is PlaybackEngine.Libsndfile or PlaybackEngine.Ffmpeg ? _wasapiOutput?.Volume ?? 0.7f : _player.Volume;
         set
         {
             var volume = (float)Math.Clamp(value, 0, 1);
@@ -86,7 +97,7 @@ public sealed class PlaybackService : IDisposable
     {
         ThrowIfDisposed();
         if (!_hasMedia) return;
-        if (_engine == PlaybackEngine.Libsndfile) _wasapiOutput?.Play();
+        if (_engine is PlaybackEngine.Libsndfile or PlaybackEngine.Ffmpeg) { _ffmpegClock?.Start(); _wasapiOutput?.Play(); }
         else _player.Play();
         _isPlaying = true;
     }
@@ -95,7 +106,7 @@ public sealed class PlaybackService : IDisposable
     {
         ThrowIfDisposed();
         if (!_hasMedia) return;
-        if (_engine == PlaybackEngine.Libsndfile) _wasapiOutput?.Pause();
+        if (_engine is PlaybackEngine.Libsndfile or PlaybackEngine.Ffmpeg) { _ffmpegClock?.Stop(); _wasapiOutput?.Pause(); }
         else _player.Pause();
         _isPlaying = false;
     }
@@ -121,6 +132,8 @@ public sealed class PlaybackService : IDisposable
             _duration > TimeSpan.Zero && position > _duration ? _duration : position;
         if (_engine == PlaybackEngine.Libsndfile && _soundFileReader is not null)
             _soundFileReader.CurrentTime = target;
+        else if (_engine == PlaybackEngine.Ffmpeg)
+            RestartFfmpegAt(target);
         else
             _player.Position = target;
     }
@@ -213,10 +226,119 @@ public sealed class PlaybackService : IDisposable
             _hasMedia = false;
             _isPlaying = false;
             _engine = PlaybackEngine.None;
-            AppDiagnostics.LogException("AVP-1111", "libsndfile fallback failed.",
-                new AggregateException("Both Windows MediaPlayer and libsndfile failed.", fallbackException));
-            PlaybackFailed?.Invoke($"Windows MediaPlayer: {primaryFailure}\nlibsndfile fallback: {fallbackException.Message}");
+            AppDiagnostics.LogException("AVP-1111", "libsndfile fallback failed; checking FFmpeg.", fallbackException);
+            TryOpenFfmpegFallback(primaryFailure, fallbackException);
         }
+    }
+
+    private void TryOpenFfmpegFallback(string primaryFailure, Exception libsndfileFailure)
+    {
+        var executable = DetectedFfmpegPath;
+        if (_disposed || string.IsNullOrWhiteSpace(_currentFilePath) || executable is null)
+        {
+            _isOpening = false;
+            AppDiagnostics.LogEvent("AVP-1120", "FFmpeg fallback skipped.", executable is null ? "ffmpeg.exe was not found on PATH." : "Playback is no longer active.");
+            PlaybackFailed?.Invoke($"Windows MediaPlayer: {primaryFailure}\nlibsndfile: {libsndfileFailure.Message}");
+            return;
+        }
+        try
+        {
+            StartFfmpegProcess(executable, TimeSpan.Zero);
+            var output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
+            try
+            {
+                output.Init(_ffmpegProvider!);
+                output.Volume = (float)Math.Clamp(_player.Volume, 0, 1);
+                output.PlaybackStopped += Ffmpeg_PlaybackStopped;
+                _wasapiOutput = output;
+                _engine = PlaybackEngine.Ffmpeg;
+                _duration = TimeSpan.Zero;
+                _hasMedia = true;
+                _isOpening = false;
+                _isPlaying = true;
+                _ffmpegClock = Stopwatch.StartNew();
+                output.Play();
+                AppDiagnostics.LogEvent("AVP-1121", "FFmpeg fallback started.", $"Executable: {executable}; File: {_currentFilePath}; Output: 48000 Hz stereo float PCM.");
+            }
+            catch { output.Dispose(); ReleaseFfmpegProcess(); throw; }
+        }
+        catch (Exception ex)
+        {
+            _isOpening = false; _hasMedia = false; _isPlaying = false; _engine = PlaybackEngine.None;
+            AppDiagnostics.LogException("AVP-1122", "FFmpeg fallback failed.", new AggregateException("All available decoders failed.", libsndfileFailure, ex));
+            PlaybackFailed?.Invoke($"Windows MediaPlayer: {primaryFailure}\nlibsndfile: {libsndfileFailure.Message}\nFFmpeg: {ex.Message}");
+        }
+    }
+
+    private void StartFfmpegProcess(string executable, TimeSpan seek)
+    {
+        ReleaseFfmpegProcess();
+        var start = new ProcessStartInfo { FileName = executable, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        start.ArgumentList.Add("-nostdin"); start.ArgumentList.Add("-hide_banner"); start.ArgumentList.Add("-loglevel"); start.ArgumentList.Add("error");
+        if (seek > TimeSpan.Zero) { start.ArgumentList.Add("-ss"); start.ArgumentList.Add(seek.TotalSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)); }
+        start.ArgumentList.Add("-i"); start.ArgumentList.Add(_currentFilePath!);
+        start.ArgumentList.Add("-map"); start.ArgumentList.Add("0:a:0"); start.ArgumentList.Add("-vn"); start.ArgumentList.Add("-sn"); start.ArgumentList.Add("-dn");
+        start.ArgumentList.Add("-ac"); start.ArgumentList.Add("2"); start.ArgumentList.Add("-ar"); start.ArgumentList.Add("48000");
+        start.ArgumentList.Add("-f"); start.ArgumentList.Add("f32le"); start.ArgumentList.Add("-acodec"); start.ArgumentList.Add("pcm_f32le"); start.ArgumentList.Add("pipe:1");
+        var process = new Process { StartInfo = start };
+        process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) AppDiagnostics.LogEvent("AVP-1123", "FFmpeg decoder message.", e.Data); };
+        if (!process.Start()) { process.Dispose(); throw new InvalidOperationException("The detected FFmpeg executable could not be started."); }
+        process.BeginErrorReadLine();
+        _ffmpegProcess = process; _ffmpegPositionOffset = seek; _ffmpegClock = new Stopwatch();
+        _ffmpegProvider = new FfmpegWaveProvider(process.StandardOutput.BaseStream, WaveFormat.CreateIeeeFloatWaveFormat(48000, 2));
+    }
+
+    private void RestartFfmpegAt(TimeSpan target)
+    {
+        if (DetectedFfmpegPath is null || _currentFilePath is null) return;
+        var resume = _isPlaying;
+        try
+        {
+            _stoppingFallback = true;
+            _wasapiOutput?.Stop(); _wasapiOutput?.Dispose(); _wasapiOutput = null;
+            _stoppingFallback = false;
+            StartFfmpegProcess(DetectedFfmpegPath, target);
+            var output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
+            output.Init(_ffmpegProvider!); output.Volume = (float)Math.Clamp(_player.Volume, 0, 1);
+            output.PlaybackStopped += Ffmpeg_PlaybackStopped; _wasapiOutput = output;
+            if (resume) { _ffmpegClock!.Start(); output.Play(); }
+        }
+        catch (Exception ex) { _stoppingFallback = false; _isPlaying = false; AppDiagnostics.LogException("AVP-1124", "FFmpeg seek failed.", ex); PlaybackFailed?.Invoke($"FFmpeg seek failed: {ex.Message}"); }
+    }
+
+    private void Ffmpeg_PlaybackStopped(object? sender, StoppedEventArgs e)
+    {
+        if (_disposed || _stoppingFallback || _engine != PlaybackEngine.Ffmpeg) return;
+        _isPlaying = false; _ffmpegClock?.Stop();
+        if (e.Exception is not null) { AppDiagnostics.LogException("AVP-1125", "FFmpeg output stopped with an error.", e.Exception); PlaybackFailed?.Invoke($"FFmpeg playback error: {e.Exception.Message}"); }
+        else MediaEnded?.Invoke();
+    }
+
+    private static string? FindFfmpegOnPath()
+    {
+        var value = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        foreach (var dir in value.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            try { var candidate = Path.Combine(dir.Trim('"'), "ffmpeg.exe"); if (File.Exists(candidate)) return Path.GetFullPath(candidate); }
+            catch { }
+        }
+        return null;
+    }
+
+    private void ReleaseFfmpegProcess()
+    {
+        _ffmpegClock?.Stop(); _ffmpegClock = null; _ffmpegProvider = null;
+        var process = _ffmpegProcess; _ffmpegProcess = null;
+        if (process is not null) { try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { } process.Dispose(); }
+    }
+
+    private sealed class FfmpegWaveProvider : IWaveProvider
+    {
+        private readonly Stream _stream;
+        public FfmpegWaveProvider(Stream stream, WaveFormat format) { _stream = stream; WaveFormat = format; }
+        public WaveFormat WaveFormat { get; }
+        public int Read(byte[] buffer, int offset, int count) => _stream.Read(buffer, offset, count);
     }
 
     private void Fallback_PlaybackStopped(object? sender, StoppedEventArgs e)
@@ -238,6 +360,7 @@ public sealed class PlaybackService : IDisposable
     {
         var output = _wasapiOutput;
         var reader = _soundFileReader;
+        var ffmpegActive = _engine == PlaybackEngine.Ffmpeg;
         _wasapiOutput = null;
         _soundFileReader = null;
         if (output is not null)
@@ -249,6 +372,7 @@ public sealed class PlaybackService : IDisposable
             _stoppingFallback = false;
         }
         reader?.Dispose();
+        if (ffmpegActive) ReleaseFfmpegProcess();
     }
 
     private static string DescribeFile(string? path)
@@ -282,5 +406,6 @@ public sealed class PlaybackService : IDisposable
         _player.MediaOpened -= Player_MediaOpened;
         _player.MediaEnded -= Player_MediaEnded;
         _player.MediaFailed -= Player_MediaFailed;
+        ReleaseFfmpegProcess();
     }
 }
