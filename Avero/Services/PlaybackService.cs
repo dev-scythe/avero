@@ -11,7 +11,6 @@ namespace Avero.Services;
 public sealed class PlaybackService : IDisposable
 {
     private MediaPlayer _player = new();
-    private long _sessionId;
     private SoundFileReader? _soundFileReader;
     private WasapiPlayer? _wasapiOutput;
     private Process? _ffmpegProcess;
@@ -68,7 +67,6 @@ public sealed class PlaybackService : IDisposable
         if (!File.Exists(filePath))
             throw new FileNotFoundException("The audio file could not be found.", filePath);
 
-        var session = Interlocked.Increment(ref _sessionId);
         ReplaceMediaPlayer();
         ReleaseFallback();
         _isPlaying = false;
@@ -117,8 +115,7 @@ public sealed class PlaybackService : IDisposable
     public void Stop()
     {
         if (_disposed) return;
-        _player.Stop();
-        _player.Close();
+        ReplaceMediaPlayer();
         ReleaseFallback();
         _engine = PlaybackEngine.None;
         _hasMedia = false;
