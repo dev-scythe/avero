@@ -200,7 +200,7 @@ public sealed class PlaybackService : IDisposable
             var output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
             try
             {
-                output.Init(reader);
+                output.Init(new FloatFadeInWaveProvider(reader, TimeSpan.FromMilliseconds(15)));
                 output.Volume = (float)Math.Clamp(_player.Volume, 0, 1);
                 output.PlaybackStopped += Fallback_PlaybackStopped;
                 _soundFileReader = reader;
@@ -423,6 +423,47 @@ public sealed class PlaybackService : IDisposable
         {
             _ffmpegErrorHandler = null;
             process.Dispose();
+        }
+    }
+
+    private sealed class FloatFadeInWaveProvider : IWaveProvider
+    {
+        private readonly IWaveProvider _source;
+        private readonly long _fadeInFramesTotal;
+        private long _fadeInFramesRemaining;
+
+        public FloatFadeInWaveProvider(IWaveProvider source, TimeSpan fadeInDuration)
+        {
+            var format = source.WaveFormat;
+            if (format.Encoding != WaveFormatEncoding.IeeeFloat || format.BitsPerSample != 32)
+                throw new ArgumentException("The fade provider requires 32-bit float PCM.", nameof(source));
+
+            _source = source;
+            WaveFormat = format;
+            _fadeInFramesTotal = Math.Max(1, (long)Math.Ceiling(fadeInDuration.TotalSeconds * format.SampleRate));
+            _fadeInFramesRemaining = _fadeInFramesTotal;
+        }
+
+        public WaveFormat WaveFormat { get; }
+
+        public int Read(byte[] buffer, int offset, int count)
+        {
+            var read = _source.Read(buffer, offset, count);
+            ApplyFade(buffer.AsSpan(offset, read));
+            return read;
+        }
+
+        private void ApplyFade(Span<byte> bytes)
+        {
+            var sampleCount = bytes.Length / sizeof(float);
+            var samples = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(bytes[..(sampleCount * sizeof(float))]);
+            var channels = Math.Max(1, WaveFormat.Channels);
+            for (var i = 0; i < samples.Length && _fadeInFramesRemaining > 0; i++)
+            {
+                var frame = _fadeInFramesTotal - _fadeInFramesRemaining;
+                samples[i] *= (float)Math.Clamp((double)frame / _fadeInFramesTotal, 0d, 1d);
+                if ((i + 1) % channels == 0) _fadeInFramesRemaining--;
+            }
         }
     }
 
