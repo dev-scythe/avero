@@ -111,6 +111,12 @@
                         <TextBlock x:Name="LogLocationText" Text="Logs are stored locally in your Avero app-data folder." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"/>
                     </StackPanel>
                 </Border>
+                <Border x:Name="FfmpegStatusPanel" Background="{StaticResource PanelBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,14" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="FFmpeg detected" FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="FfmpegPathText" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Border>
                 <TextBlock Text="Diagnostics are stored on this device only. Avero does not automatically upload logs." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
             </StackPanel>
         </ScrollViewer>
