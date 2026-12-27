@@ -28,6 +28,7 @@ public sealed class SoundFileReaderIntegrationTests
     }
 
     [Theory]
+    [InlineData(SoundFileMajorFormat.Aiff, ".aiff")]
     [InlineData(SoundFileMajorFormat.Flac, ".flac")]
     [InlineData(SoundFileMajorFormat.OggVorbis, ".ogg")]
     [InlineData(SoundFileMajorFormat.Opus, ".opus")]
