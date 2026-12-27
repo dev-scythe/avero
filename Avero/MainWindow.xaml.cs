@@ -159,6 +159,47 @@ public partial class MainWindow : Window
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Save logs", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
+    private void DiagnosticCodeSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        RefreshDiagnosticCodeLookup();
+    }
+
+    private void DiagnosticCodeList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DiagnosticCodeList.SelectedItem is not DiagnosticCodeInfo selected)
+        {
+            DiagnosticCodeTitleText.Text = "Select a diagnostic code";
+            DiagnosticCodeMetaText.Text = string.Empty;
+            DiagnosticCodeDescriptionText.Text = string.Empty;
+            DiagnosticCodeGuidanceText.Text = string.Empty;
+            return;
+        }
+
+        DiagnosticCodeTitleText.Text = selected.Title;
+        DiagnosticCodeMetaText.Text = $"{selected.Code}  ·  {selected.Component}  ·  {selected.Severity}";
+        DiagnosticCodeDescriptionText.Text = selected.Description;
+        DiagnosticCodeGuidanceText.Text = selected.Guidance;
+    }
+
+    private void RefreshDiagnosticCodeLookup()
+    {
+        if (DiagnosticCodeList is null) return;
+
+        var matches = DiagnosticCodeRegistry.Search(DiagnosticCodeSearchBox.Text).ToList();
+        DiagnosticCodeList.ItemsSource = matches;
+        DiagnosticCodeCountText.Text = $"{matches.Count:N0} matching codes · {DiagnosticCodeRegistry.All.Count:N0} registered";
+
+        if (matches.Count > 0)
+            DiagnosticCodeList.SelectedIndex = 0;
+        else
+        {
+            DiagnosticCodeTitleText.Text = "No matching diagnostic codes";
+            DiagnosticCodeMetaText.Text = string.Empty;
+            DiagnosticCodeDescriptionText.Text = "Try searching by code, component, severity, or a keyword from the error message.";
+            DiagnosticCodeGuidanceText.Text = string.Empty;
+        }
+    }
+
     private void RefreshDiagnosticsControls()
     {
         if (LoggingStatusText is null) return;
