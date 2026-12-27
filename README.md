@@ -37,4 +37,4 @@ Playback uses one NAudio/WASAPI output path with ordered decoder selection:
 - The existing Windows media-player and optional FFmpeg process paths remain compatibility fallbacks while decoder coverage is validated.
 - Playback sessions share one lifecycle for play, pause, seek, stop, volume, track transitions, and resource cleanup.
 
-The decoder policy has automated unit tests in `Avero.Tests`, and Windows CI runs those tests before publishing the self-contained x64 build. CI verifies compilation and policy behavior; it does not prove audio output on every Windows device or validate every real-world media file. Manual playback validation remains a release gate.
+The decoder policy has automated unit tests in `Avero.Tests`. Windows CI also loads the exact bundled libsndfile binary and performs generated-fixture encode/decode checks for WAV, FLAC, Ogg/Vorbis, Opus, and MP3 before publishing the self-contained x64 build. CI verifies compilation and policy behavior; it does not prove audio output on every Windows device or validate every real-world media file. Manual playback validation remains a release gate.
