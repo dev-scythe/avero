@@ -500,37 +500,50 @@ public sealed class PlaybackService : IDisposable
 
         var provider = _ffmpegProvider;
         _ffmpegProvider = null;
-        provider?.Dispose();
+        try { provider?.Dispose(); }
+        catch (Exception ex) { AppDiagnostics.LogException("AVP-1127", "Disposing the FFmpeg PCM stream.", ex); }
 
         var process = _ffmpegProcess;
         _ffmpegProcess = null;
         if (process is null) return;
 
+        var processId = -1;
         try
         {
+            try { processId = process.Id; } catch { }
             if (_ffmpegErrorHandler is not null)
                 process.ErrorDataReceived -= _ffmpegErrorHandler;
             try { process.CancelErrorRead(); } catch (InvalidOperationException) { }
+            catch (ObjectDisposedException) { }
+
             try
             {
                 if (!process.HasExited)
                 {
                     process.Kill(entireProcessTree: true);
-                    process.WaitForExit(1000);
+                    if (!process.WaitForExit(1500) && !process.HasExited)
+                        AppDiagnostics.LogEvent("AVP-1128", "FFmpeg process did not exit within the cleanup timeout.",
+                            $"PID={processId}; TimeoutMs=1500; TreeKillRequested=true");
                 }
             }
             catch (InvalidOperationException) { }
             catch (System.ComponentModel.Win32Exception ex)
             {
-                AppDiagnostics.LogException("AVP-1127", "Stopping FFmpeg process.", ex);
+                AppDiagnostics.LogException("AVP-1127", $"Stopping FFmpeg process PID={processId}.", ex);
             }
-            try { process.StandardOutput.BaseStream.Dispose(); } catch (InvalidOperationException) { }
-            try { process.StandardError.Dispose(); } catch (InvalidOperationException) { }
+            catch (Exception ex)
+            {
+                AppDiagnostics.LogException("AVP-1127", $"Verifying FFmpeg process cleanup PID={processId}.", ex);
+            }
+
+            try { process.StandardOutput.BaseStream.Dispose(); } catch (Exception) { }
+            try { process.StandardError.Dispose(); } catch (Exception) { }
         }
         finally
         {
             _ffmpegErrorHandler = null;
-            process.Dispose();
+            try { process.Dispose(); }
+            catch (Exception ex) { AppDiagnostics.LogException("AVP-1127", "Disposing the FFmpeg process handle.", ex); }
         }
     }
 

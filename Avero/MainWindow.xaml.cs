@@ -33,6 +33,9 @@ public partial class MainWindow : Window
     private bool _closing;
     private int _trackRequestVersion;
     private CancellationTokenSource? _trackTransitionCancellation;
+    private TimeSpan _lastObservedPlaybackPosition;
+    private DateTime _lastPlaybackProgressUtc = DateTime.UtcNow;
+    private bool _playbackStallWarningLogged;
     private PerformanceDiagnostics Diagnostics => Application.Current.Properties["PerformanceDiagnostics"] as PerformanceDiagnostics
         ?? throw new InvalidOperationException("Performance diagnostics were not initialized during application startup.");
     private DiagnosticsPreferences _diagnosticsPreferences = new();
@@ -503,6 +506,9 @@ public partial class MainWindow : Window
             PlayPauseButton.ToolTip = "Pause";
 
             Diagnostics.RecordOperation("playback-open", "start", $"format={track.Format} file={track.FileName}");
+            _lastObservedPlaybackPosition = TimeSpan.Zero;
+            _lastPlaybackProgressUtc = DateTime.UtcNow;
+            _playbackStallWarningLogged = false;
             _playback.Open(track.FilePath);
             _playback.Volume = VolumeSlider.Value / 100d;
             _playbackTimer.Start();
@@ -623,6 +629,7 @@ public partial class MainWindow : Window
         {
             var position = _playback.Position;
             var duration = _playback.Duration;
+            CheckPlaybackProgress(position);
             ElapsedText.Text = DurationFormatter.Format(position);
             if (duration > TimeSpan.Zero)
             {
@@ -638,6 +645,36 @@ public partial class MainWindow : Window
             MessageBox.Show(this,
                 $"Avero encountered a problem updating playback information.\n\nError: AVP-1003\nIncident: {incident}\n\nLog: {AppDiagnostics.CurrentLogPath}",
                 "Playback error", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void CheckPlaybackProgress(TimeSpan position)
+    {
+        if (!_playback.IsPlaying || _playback.IsOpening || _closing)
+        {
+            _lastObservedPlaybackPosition = position;
+            _lastPlaybackProgressUtc = DateTime.UtcNow;
+            _playbackStallWarningLogged = false;
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        if (position > _lastObservedPlaybackPosition + TimeSpan.FromMilliseconds(150))
+        {
+            _lastObservedPlaybackPosition = position;
+            _lastPlaybackProgressUtc = now;
+            _playbackStallWarningLogged = false;
+            return;
+        }
+
+        if (!_playbackStallWarningLogged && now - _lastPlaybackProgressUtc >= TimeSpan.FromSeconds(12))
+        {
+            _playbackStallWarningLogged = true;
+            var track = _queueIndex >= 0 && _queueIndex < _playQueue.Count ? _playQueue[_queueIndex] : null;
+            AppDiagnostics.LogEvent("AVP-1005", "Playback position has not advanced while playback is marked active.",
+                $"Engine position={position}; Last progress UTC={_lastPlaybackProgressUtc:O}; " +
+                $"Queue track={track?.FileName ?? "unknown"}; Warning threshold seconds=12; Automatic recovery=false");
+            PlaybackStatusText.Text = "PLAYBACK MAY BE STALLED";
         }
     }
 
