@@ -28,4 +28,13 @@ dotnet build .\Avero\Avero.csproj -c Release -p:Platform=x64
 dotnet publish .\Avero\Avero.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64
 ```
 
-The current milestone is the WPF application foundation and visual shell. Playback, library scanning, and database functionality are not yet implemented. A successful CI build is not a substitute for launch testing on the target Windows machine.
+## Playback architecture
+
+Playback uses one NAudio/WASAPI output path with ordered decoder selection:
+
+- **libsndfile** is preferred for broad local audio coverage, including FLAC, Ogg/Vorbis, Opus, MP3, WAV, and AIFF when the shipped native build includes the relevant codec.
+- **Windows Media Foundation** is the Windows-native compatibility path for formats such as AAC/M4A and WMA.
+- The existing Windows media-player and optional FFmpeg process paths remain compatibility fallbacks while decoder coverage is validated.
+- Playback sessions share one lifecycle for play, pause, seek, stop, volume, track transitions, and resource cleanup.
+
+The decoder policy has automated unit tests in `Avero.Tests`, and Windows CI runs those tests before publishing the self-contained x64 build. CI verifies compilation and policy behavior; it does not prove audio output on every Windows device or validate every real-world media file. Manual playback validation remains a release gate.
