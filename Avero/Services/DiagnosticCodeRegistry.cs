@@ -62,7 +62,12 @@ public static class DiagnosticCodeRegistry
         new("AVP-1131", "Resource diagnostics", "Warning", "Playback resource snapshot incomplete", "A playback resource snapshot could not collect all requested process metrics.", "Some process metrics may be unavailable temporarily or due to platform permissions."),
         new("AVP-1200", "Track transitions", "Info", "Fade-out started", "A controlled fade-out began before stopping the current track.", "Informational event; check duration and session details if a transition sounds abrupt."),
         new("AVP-1201", "Track transitions", "Info", "Fade-out completed", "The controlled fade-out reached silence and the old playback session was stopped.", "Informational event; no action is normally required."),
-        new("AVP-1202", "Track transitions", "Info", "Fade-out superseded", "A newer playback request cancelled an in-progress fade-out.", "Expected during rapid track selection. Repeated rapid requests should still leave the latest selected track playing.")
+        new("AVP-1202", "Track transitions", "Info", "Fade-out superseded", "A newer playback request cancelled an in-progress fade-out.", "Expected during rapid track selection. Repeated rapid requests should still leave the latest selected track playing."),
+        new("AVP-1140", "Decoder", "Info", "NAudio decoder started", "A native NAudio decoder opened the track and initialized WASAPI output.", "Informational event; inspect the decoder and format fields if the track sounds incorrect."),
+        new("AVP-1141", "Decoder", "Warning", "NAudio decoder open failed", "A native decoder could not open the selected file; Avero will try the next decoder.", "Review the exception and adjacent decoder attempts. This may be expected when a codec is not available in the installed native library."),
+        new("AVP-1142", "Decoder", "Info", "Native decoders exhausted", "The preferred native decoder paths failed and Avero is moving to its compatibility fallback.", "Informational recovery event; inspect AVP-1141 records for the specific decoder failures."),
+        new("AVP-1143", "Audio output", "Error", "NAudio playback stopped with an error", "The native NAudio playback stream stopped because of an output or decoder exception.", "Check the Windows output device and review the exception. Retry after confirming the device is available."),
+        new("AVP-1144", "Decoder", "Warning", "NAudio decoder disposal failed", "A native NAudio decoder reader could not be disposed cleanly.", "Close Avero normally and include the diagnostic log if the warning repeats.");
     ];
 
     private static readonly IReadOnlyDictionary<string, DiagnosticCodeInfo> ByCode =
