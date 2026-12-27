@@ -218,7 +218,7 @@ public sealed class PlaybackService : IDisposable
                 reader = decoder switch
                 {
                     PlaybackDecoderKind.Libsndfile => new SoundFileReader(path),
-                    PlaybackDecoderKind.MediaFoundation => new AudioFileReader(path),
+                    PlaybackDecoderKind.MediaFoundation => new MediaFoundationReader(path),
                     _ => throw new NotSupportedException($"Unknown decoder: {decoder}")
                 };
                 output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
