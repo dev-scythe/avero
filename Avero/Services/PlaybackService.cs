@@ -223,6 +223,7 @@ public sealed class PlaybackService : IDisposable
                 };
                 output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
                 output.Init(reader);
+                _fallbackFadeGain = 1;
                 output.Volume = (float)(_targetVolume * _fallbackFadeGain);
                 output.PlaybackStopped += NativeDecoder_PlaybackStopped;
 
