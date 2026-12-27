@@ -570,6 +570,11 @@ public partial class MainWindow : Window
 
     private void Playback_MediaEnded()
     {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(Playback_MediaEnded));
+            return;
+        }
         if (_closing) return;
         if (_queueIndex + 1 < _playQueue.Count)
         {
@@ -590,6 +595,11 @@ public partial class MainWindow : Window
 
     private void Playback_PlaybackFailed(string message)
     {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => Playback_PlaybackFailed(message)));
+            return;
+        }
         if (_closing) return;
         PlaybackStatusText.Text = "PLAYBACK ERROR";
         PlayPauseButton.Content = "▶";
