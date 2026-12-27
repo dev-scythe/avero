@@ -30,6 +30,8 @@ public partial class MainWindow : Window
     private int _totalTracks;
     private int _queueIndex = -1;
     private bool _closing;
+    private int _trackRequestVersion;
+    private CancellationTokenSource? _trackTransitionCancellation;
     private PerformanceDiagnostics Diagnostics => Application.Current.Properties["PerformanceDiagnostics"] as PerformanceDiagnostics
         ?? throw new InvalidOperationException("Performance diagnostics were not initialized during application startup.");
     private DiagnosticsPreferences _diagnosticsPreferences = new();
@@ -365,6 +367,8 @@ public partial class MainWindow : Window
 
     private void StopButton_Click(object sender, RoutedEventArgs e)
     {
+        Interlocked.Increment(ref _trackRequestVersion);
+        _trackTransitionCancellation?.Cancel();
         _playback.Stop();
         _playbackTimer.Stop();
         PlayPauseButton.Content = "▶";
@@ -393,9 +397,13 @@ public partial class MainWindow : Window
         PlayQueueItem(_queueIndex);
     }
 
-    private void PlayQueueItem(int index)
+    private async void PlayQueueItem(int index)
     {
         if (_closing || index < 0 || index >= _playQueue.Count) return;
+        var requestVersion = Interlocked.Increment(ref _trackRequestVersion);
+        _trackTransitionCancellation?.Cancel();
+        var transitionCancellation = new CancellationTokenSource();
+        _trackTransitionCancellation = transitionCancellation;
         var track = _playQueue[index];
 
         try
@@ -410,6 +418,14 @@ public partial class MainWindow : Window
                 TryNextAvailableTrack(index + 1);
                 return;
             }
+
+            if (_playback.IsPlaying)
+                await _playback.FadeOutAndStopAsync(TimeSpan.FromMilliseconds(90), transitionCancellation.Token);
+            else if (_playback.HasMedia)
+                _playback.Stop();
+
+            if (_closing || transitionCancellation.IsCancellationRequested || requestVersion != _trackRequestVersion)
+                return;
 
             _queueIndex = index;
             NowPlayingTitleText.Text = track.Title;
@@ -428,8 +444,13 @@ public partial class MainWindow : Window
             AppDiagnostics.LogEvent("AVP-1000", "Playback open requested.",
                 $"File: {track.FileName}; Format: {track.Format}; Indexed duration: {track.DurationSeconds}s");
         }
+        catch (OperationCanceledException) when (transitionCancellation.IsCancellationRequested)
+        {
+            return;
+        }
         catch (Exception ex)
         {
+            if (requestVersion != _trackRequestVersion) return;
             _playbackTimer.Stop();
             _playback.Stop();
             PlayPauseButton.Content = "▶";
@@ -440,6 +461,12 @@ public partial class MainWindow : Window
             MessageBox.Show(this,
                 $"Avero couldn't start this track. The problem has been recorded.\n\nError: AVP-1001\nIncident: {incident}\n\nLog: {AppDiagnostics.CurrentLogPath}",
                 "Playback error", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            if (ReferenceEquals(_trackTransitionCancellation, transitionCancellation))
+                _trackTransitionCancellation = null;
+            transitionCancellation.Dispose();
         }
     }
 
@@ -535,6 +562,8 @@ public partial class MainWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         _closing = true;
+        Interlocked.Increment(ref _trackRequestVersion);
+        _trackTransitionCancellation?.Cancel();
         Diagnostics.SetForeground(false);
         _searchTimer.Stop();
         _playbackTimer.Stop();
