@@ -58,7 +58,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $testAssembly = Get-ChildItem '.\Avero.Tests\bin\Release' -Filter 'Avero.Tests.dll' -Recurse | Select-Object -First 1
+          $testAssembly = Get-ChildItem '.\Avero.Tests\bin' -Filter 'Avero.Tests.dll' -Recurse | Select-Object -First 1
           if ($null -eq $testAssembly) { throw 'Playback test assembly was not produced.' }
           Copy-Item '.\artifacts\Avero\sndfile.dll' $testAssembly.DirectoryName
           dotnet test .\Avero.Tests\Avero.Tests.csproj -c Release -p:Platform=x64 --no-build
