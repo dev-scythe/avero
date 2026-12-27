@@ -29,6 +29,7 @@ public sealed class PlaybackService : IDisposable
     private PlaybackEngine _engine;
     private double _targetVolume = 0.7;
     private double _wmpFadeGain = 1;
+    private double _fallbackFadeGain = 1;
     private DispatcherTimer? _wmpFadeTimer;
     private Stopwatch? _wmpFadeClock;
 
@@ -56,7 +57,7 @@ public sealed class PlaybackService : IDisposable
         {
             _targetVolume = Math.Clamp(value, 0, 1);
             _player.Volume = _targetVolume * _wmpFadeGain;
-            if (_wasapiOutput is not null) _wasapiOutput.Volume = (float)_targetVolume;
+            if (_wasapiOutput is not null) _wasapiOutput.Volume = (float)(_targetVolume * _fallbackFadeGain);
         }
     }
 
@@ -115,6 +116,62 @@ public sealed class PlaybackService : IDisposable
         if (_engine is PlaybackEngine.Libsndfile or PlaybackEngine.Ffmpeg) { _ffmpegClock?.Stop(); _wasapiOutput?.Pause(); }
         else _player.Pause();
         _isPlaying = false;
+    }
+
+    public async Task FadeOutAndStopAsync(TimeSpan duration, CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        if (!_hasMedia || !_isPlaying || duration <= TimeSpan.Zero)
+        {
+            Stop();
+            return;
+        }
+
+        StopWindowsMediaPlayerFadeTimerPreservingGain();
+        var startGain = _engine == PlaybackEngine.WindowsMediaPlayer ? _wmpFadeGain : _fallbackFadeGain;
+        var clock = Stopwatch.StartNew();
+        AppDiagnostics.LogEvent("AVP-1200", "Track transition fade-out started.",
+            $"Engine={_engine}; DurationMs={duration.TotalMilliseconds:F0}; File={Path.GetFileName(_currentFilePath)}");
+
+        try
+        {
+            while (clock.Elapsed < duration)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var gain = startGain * (1d - Math.Clamp(clock.Elapsed.TotalMilliseconds / duration.TotalMilliseconds, 0d, 1d));
+                if (_engine == PlaybackEngine.WindowsMediaPlayer)
+                {
+                    _wmpFadeGain = gain;
+                    _player.Volume = _targetVolume * gain;
+                }
+                else
+                {
+                    _fallbackFadeGain = gain;
+                    if (_wasapiOutput is not null) _wasapiOutput.Volume = (float)(_targetVolume * gain);
+                }
+                await Task.Delay(8, cancellationToken).ConfigureAwait(true);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_engine == PlaybackEngine.WindowsMediaPlayer)
+            {
+                _wmpFadeGain = 0;
+                _player.Volume = 0;
+            }
+            else
+            {
+                _fallbackFadeGain = 0;
+                if (_wasapiOutput is not null) _wasapiOutput.Volume = 0;
+            }
+            AppDiagnostics.LogEvent("AVP-1201", "Track transition fade-out completed.",
+                $"Engine={_engine}; ElapsedMs={clock.Elapsed.TotalMilliseconds:F0}; File={Path.GetFileName(_currentFilePath)}");
+            Stop();
+        }
+        catch (OperationCanceledException)
+        {
+            AppDiagnostics.LogEvent("AVP-1202", "Track transition fade-out superseded.",
+                $"Engine={_engine}; ElapsedMs={clock.Elapsed.TotalMilliseconds:F0}; File={Path.GetFileName(_currentFilePath)}");
+            throw;
+        }
     }
 
     public void Stop()
@@ -207,7 +264,8 @@ public sealed class PlaybackService : IDisposable
             try
             {
                 output.Init(new FloatFadeInWaveProvider(reader, TimeSpan.FromMilliseconds(15)));
-                output.Volume = (float)_targetVolume;
+                _fallbackFadeGain = 1;
+                output.Volume = (float)(_targetVolume * _fallbackFadeGain);
                 output.PlaybackStopped += Fallback_PlaybackStopped;
                 _soundFileReader = reader;
                 _wasapiOutput = output;
@@ -258,7 +316,8 @@ public sealed class PlaybackService : IDisposable
             try
             {
                 output.Init(_ffmpegProvider!);
-                output.Volume = (float)Math.Clamp(_player.Volume, 0, 1);
+                _fallbackFadeGain = 1;
+                output.Volume = (float)(_targetVolume * _fallbackFadeGain);
                 output.PlaybackStopped += Ffmpeg_PlaybackStopped;
                 _wasapiOutput = output;
                 _engine = PlaybackEngine.Ffmpeg;
@@ -325,7 +384,7 @@ public sealed class PlaybackService : IDisposable
             _stoppingFallback = false;
             StartFfmpegProcess(DetectedFfmpegPath, target);
             var output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
-            output.Init(_ffmpegProvider!); output.Volume = (float)_targetVolume;
+            output.Init(_ffmpegProvider!); _fallbackFadeGain = 1; output.Volume = (float)(_targetVolume * _fallbackFadeGain);
             output.PlaybackStopped += Ffmpeg_PlaybackStopped; _wasapiOutput = output;
             if (resume) { _ffmpegClock!.Start(); output.Play(); }
         }
@@ -622,6 +681,18 @@ public sealed class PlaybackService : IDisposable
         _wmpFadeGain = Math.Clamp(elapsed.TotalMilliseconds / 120d, 0d, 1d);
         _player.Volume = _targetVolume * _wmpFadeGain;
         if (_wmpFadeGain >= 1) CancelWindowsMediaPlayerFade();
+    }
+
+    private void StopWindowsMediaPlayerFadeTimerPreservingGain()
+    {
+        if (_wmpFadeTimer is not null)
+        {
+            _wmpFadeTimer.Stop();
+            _wmpFadeTimer.Tick -= WindowsMediaPlayerFade_Tick;
+            _wmpFadeTimer = null;
+        }
+        _wmpFadeClock?.Stop();
+        _wmpFadeClock = null;
     }
 
     private void CancelWindowsMediaPlayerFade()
