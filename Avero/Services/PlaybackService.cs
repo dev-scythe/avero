@@ -376,19 +376,62 @@ public sealed class PlaybackService : IDisposable
     private void RestartFfmpegAt(TimeSpan target)
     {
         if (DetectedFfmpegPath is null || _currentFilePath is null) return;
+
         var resume = _isPlaying;
+        WasapiPlayer? replacementOutput = null;
+        _stoppingFallback = true;
         try
         {
-            _stoppingFallback = true;
-            _wasapiOutput?.Stop(); _wasapiOutput?.Dispose(); _wasapiOutput = null;
-            _stoppingFallback = false;
+            var previousOutput = _wasapiOutput;
+            _wasapiOutput = null;
+            if (previousOutput is not null)
+            {
+                previousOutput.PlaybackStopped -= Ffmpeg_PlaybackStopped;
+                try { previousOutput.Stop(); }
+                finally { previousOutput.Dispose(); }
+            }
+
+            ReleaseFfmpegProcess();
             StartFfmpegProcess(DetectedFfmpegPath, target);
-            var output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
-            output.Init(_ffmpegProvider!); _fallbackFadeGain = 1; output.Volume = (float)(_targetVolume * _fallbackFadeGain);
-            output.PlaybackStopped += Ffmpeg_PlaybackStopped; _wasapiOutput = output;
-            if (resume) { _ffmpegClock!.Start(); output.Play(); }
+            replacementOutput = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
+            replacementOutput.Init(_ffmpegProvider!);
+            _fallbackFadeGain = 1;
+            replacementOutput.Volume = (float)(_targetVolume * _fallbackFadeGain);
+            replacementOutput.PlaybackStopped += Ffmpeg_PlaybackStopped;
+
+            _wasapiOutput = replacementOutput;
+            replacementOutput = null;
+            _ffmpegClock ??= new Stopwatch();
+            if (resume)
+            {
+                _ffmpegClock.Start();
+                _wasapiOutput.Play();
+            }
+            _hasMedia = true;
+            _isPlaying = resume;
         }
-        catch (Exception ex) { _stoppingFallback = false; _isPlaying = false; AppDiagnostics.LogException("AVP-1124", "FFmpeg seek failed.", ex); PlaybackFailed?.Invoke($"FFmpeg seek failed: {ex.Message}"); }
+        catch (Exception ex)
+        {
+            if (replacementOutput is not null)
+            {
+                replacementOutput.PlaybackStopped -= Ffmpeg_PlaybackStopped;
+                try { replacementOutput.Stop(); } catch { }
+                try { replacementOutput.Dispose(); } catch { }
+            }
+
+            _wasapiOutput = null;
+            ReleaseFfmpegProcess();
+            _hasMedia = false;
+            _isPlaying = false;
+            _engine = PlaybackEngine.None;
+            _duration = TimeSpan.Zero;
+            AppDiagnostics.LogException("AVP-1124", "FFmpeg seek failed; released the failed replacement stream.", ex);
+            PlaybackFailed?.Invoke($"FFmpeg seek failed: {ex.Message}");
+        }
+        finally
+        {
+            _stoppingFallback = false;
+        }
     }
 
     private void Ffmpeg_PlaybackStopped(object? sender, StoppedEventArgs e)
@@ -742,6 +785,8 @@ public sealed class PlaybackService : IDisposable
         Stop();
         _disposed = true;
         DetachMediaPlayer(_player);
+        try { _player.Close(); }
+        catch (Exception ex) { AppDiagnostics.LogException("AVO-0002", "Closing the final media player during disposal.", ex); }
         ReleaseFfmpegProcess();
     }
 }
