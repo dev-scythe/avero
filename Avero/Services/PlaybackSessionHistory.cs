@@ -77,7 +77,7 @@ public sealed class PlaybackSessionHistory
             }
             catch (Exception ex)
             {
-                AppDiagnostics.LogException("AVD-1002", "Reading playback session history", ex);
+                AppDiagnostics.LogException("AVO-9002", "Reading playback session history", ex);
                 return [];
             }
         }

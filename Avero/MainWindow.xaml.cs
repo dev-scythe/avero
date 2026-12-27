@@ -517,7 +517,7 @@ public partial class MainWindow : Window
         {
             if (requestVersion != _trackRequestVersion) return;
             _playbackTimer.Stop();
-            _playbackHistory.Record("Failed", track.FileName, track.Format, ex.Message, "AVP-1001");
+            _playbackHistory.Record("Failed", track.FileName, track.Format, "Track could not be opened; see the diagnostic log for details.", "AVP-1001");
             _playbackHistory.End("Track could not be opened", track.FileName, track.Format);
             RefreshPlaybackHistory();
             _playback.Stop();
@@ -547,6 +547,7 @@ public partial class MainWindow : Window
             PlayQueueItem(i);
             return;
         }
+        EndPlaybackHistory("No available track in queue");
         _playback.Stop();
         PlaybackStatusText.Text = "NO PLAYABLE TRACK";
         PlayPauseButton.Content = "▶";
@@ -592,7 +593,7 @@ public partial class MainWindow : Window
         var track = _queueIndex >= 0 && _queueIndex < _playQueue.Count ? _playQueue[_queueIndex] : null;
         if (track is not null)
         {
-            _playbackHistory.Record("Playback error", track.FileName, track.Format, message, "AVP-1002");
+            _playbackHistory.Record("Playback error", track.FileName, track.Format, "Playback engine reported an error; see the diagnostic log for details.", "AVP-1002");
             _playbackHistory.End("Playback stopped after engine failure", track.FileName, track.Format);
             RefreshPlaybackHistory();
         }
