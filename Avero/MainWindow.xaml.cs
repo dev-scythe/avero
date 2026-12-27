@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private readonly LibraryScanner _scanner = new();
     private readonly LibraryRepository _repository = new();
     private readonly PlaybackService _playback = new();
+    private readonly PlaybackSessionHistory _playbackHistory = new();
     private readonly DispatcherTimer _searchTimer;
     private readonly DispatcherTimer _playbackTimer;
     private readonly List<TrackItem> _playQueue = [];
@@ -40,6 +41,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         RefreshDiagnosticCodeLookup();
+        RefreshPlaybackHistory();
         SongsList.ItemsSource = _tracks;
         _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _searchTimer.Tick += async (_, _) =>
@@ -93,6 +95,7 @@ public partial class MainWindow : Window
         SettingsPage.Visibility = Visibility.Visible;
         RefreshDiagnosticsControls();
         RefreshFfmpegStatus();
+        RefreshPlaybackHistory();
     }
 
     private void RefreshFfmpegStatus()
@@ -158,6 +161,14 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "Logs exported successfully.", "Save logs", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Save logs", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
+    private void RefreshPlaybackHistory_Click(object sender, RoutedEventArgs e) => RefreshPlaybackHistory();
+
+    private void RefreshPlaybackHistory()
+    {
+        if (PlaybackHistoryList is null) return;
+        PlaybackHistoryList.ItemsSource = _playbackHistory.LoadRecent();
     }
 
     private void DiagnosticCodeSearch_TextChanged(object sender, TextChangedEventArgs e)
@@ -411,6 +422,7 @@ public partial class MainWindow : Window
     {
         Interlocked.Increment(ref _trackRequestVersion);
         _trackTransitionCancellation?.Cancel();
+        EndPlaybackHistory("Stopped by user");
         _playback.Stop();
         _playbackTimer.Stop();
         PlayPauseButton.Content = "▶";
@@ -469,6 +481,9 @@ public partial class MainWindow : Window
             if (_closing || transitionCancellation.IsCancellationRequested || requestVersion != _trackRequestVersion)
                 return;
 
+            EndPlaybackHistory("Track changed");
+            _playbackHistory.Begin(track.FileName, track.Format);
+            RefreshPlaybackHistory();
             _queueIndex = index;
             NowPlayingTitleText.Text = track.Title;
             NowPlayingArtistText.Text = track.Artist;
@@ -494,6 +509,9 @@ public partial class MainWindow : Window
         {
             if (requestVersion != _trackRequestVersion) return;
             _playbackTimer.Stop();
+            _playbackHistory.Record("Failed", track.FileName, track.Format, ex.Message, "AVP-1001");
+            _playbackHistory.End("Track could not be opened", track.FileName, track.Format);
+            RefreshPlaybackHistory();
             _playback.Stop();
             PlayPauseButton.Content = "▶";
             PlayPauseButton.ToolTip = "Play";
@@ -526,6 +544,15 @@ public partial class MainWindow : Window
         PlayPauseButton.Content = "▶";
     }
 
+
+    private void EndPlaybackHistory(string reason)
+    {
+        var track = _queueIndex >= 0 && _queueIndex < _playQueue.Count ? _playQueue[_queueIndex] : null;
+        if (track is not null)
+            _playbackHistory.End(reason, track.FileName, track.Format);
+        RefreshPlaybackHistory();
+    }
+
     private void Playback_MediaEnded()
     {
         if (_closing) return;
@@ -554,6 +581,12 @@ public partial class MainWindow : Window
         _playbackTimer.Stop();
         ScanStatusText.Text = "Could not play track";
         var track = _queueIndex >= 0 && _queueIndex < _playQueue.Count ? _playQueue[_queueIndex] : null;
+        if (track is not null)
+        {
+            _playbackHistory.Record("Playback error", track.FileName, track.Format, message, "AVP-1002");
+            _playbackHistory.End("Playback stopped after engine failure", track.FileName, track.Format);
+            RefreshPlaybackHistory();
+        }
         _playback.Stop();
         PlayPauseButton.Content = "▶";
         PlayPauseButton.ToolTip = "Play";
@@ -612,6 +645,7 @@ public partial class MainWindow : Window
         _scanCancellation?.Cancel();
         _pageCancellation?.Cancel();
         Diagnostics.RecordOperation("shutdown", "begin");
+        EndPlaybackHistory("Application closed");
         _playback.Dispose();
         base.OnClosing(e);
     }
