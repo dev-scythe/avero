@@ -13,6 +13,7 @@ public sealed class PlaybackService : IDisposable
 {
     private MediaPlayer _player = new();
     private SoundFileReader? _soundFileReader;
+    private WaveStream? _decoderReader;
     private WasapiPlayer? _wasapiOutput;
     private Process? _ffmpegProcess;
     private DataReceivedEventHandler? _ffmpegErrorHandler;
@@ -33,7 +34,7 @@ public sealed class PlaybackService : IDisposable
     private DispatcherTimer? _wmpFadeTimer;
     private Stopwatch? _wmpFadeClock;
 
-    private enum PlaybackEngine { None, WindowsMediaPlayer, Libsndfile, Ffmpeg }
+    private enum PlaybackEngine { None, WindowsMediaPlayer, NAudio, Libsndfile, Ffmpeg }
 
     public static string? DetectedFfmpegPath { get; } = FindFfmpegOnPath();
 
@@ -45,6 +46,7 @@ public sealed class PlaybackService : IDisposable
     public bool IsOpening => _isOpening;
     public TimeSpan Position => !_hasMedia ? TimeSpan.Zero : _engine switch
     {
+        PlaybackEngine.NAudio => _decoderReader?.CurrentTime ?? TimeSpan.Zero,
         PlaybackEngine.Libsndfile => _soundFileReader?.CurrentTime ?? TimeSpan.Zero,
         PlaybackEngine.Ffmpeg => _ffmpegPositionOffset + (_ffmpegClock?.Elapsed ?? TimeSpan.Zero),
         _ => _player.Position
@@ -79,9 +81,10 @@ public sealed class PlaybackService : IDisposable
         _hasMedia = false;
         _isOpening = true;
         _duration = TimeSpan.Zero;
-        _engine = PlaybackEngine.WindowsMediaPlayer;
         _currentFilePath = Path.GetFullPath(filePath);
-        AppDiagnostics.LogEvent("AVP-1104", "Preflight before MediaPlayer.Open.", DescribeFile(_currentFilePath));
+        if (TryOpenNativeDecoder(_currentFilePath)) return;
+        _engine = PlaybackEngine.WindowsMediaPlayer;
+        AppDiagnostics.LogEvent("AVP-1104", "Preflight before MediaPlayer.Open fallback.", DescribeFile(_currentFilePath));
         _player.Stop();
         _player.Close();
         try
@@ -104,7 +107,7 @@ public sealed class PlaybackService : IDisposable
     {
         ThrowIfDisposed();
         if (!_hasMedia) return;
-        if (_engine is PlaybackEngine.Libsndfile or PlaybackEngine.Ffmpeg) { _ffmpegClock?.Start(); _wasapiOutput?.Play(); }
+        if (_engine is PlaybackEngine.NAudio or PlaybackEngine.Libsndfile or PlaybackEngine.Ffmpeg) { _ffmpegClock?.Start(); _wasapiOutput?.Play(); }
         else _player.Play();
         _isPlaying = true;
     }
@@ -113,7 +116,7 @@ public sealed class PlaybackService : IDisposable
     {
         ThrowIfDisposed();
         if (!_hasMedia) return;
-        if (_engine is PlaybackEngine.Libsndfile or PlaybackEngine.Ffmpeg) { _ffmpegClock?.Stop(); _wasapiOutput?.Pause(); }
+        if (_engine is PlaybackEngine.NAudio or PlaybackEngine.Libsndfile or PlaybackEngine.Ffmpeg) { _ffmpegClock?.Stop(); _wasapiOutput?.Pause(); }
         else _player.Pause();
         _isPlaying = false;
     }
@@ -193,12 +196,81 @@ public sealed class PlaybackService : IDisposable
         if (!_hasMedia) return;
         var target = position < TimeSpan.Zero ? TimeSpan.Zero :
             _duration > TimeSpan.Zero && position > _duration ? _duration : position;
-        if (_engine == PlaybackEngine.Libsndfile && _soundFileReader is not null)
+        if (_engine == PlaybackEngine.NAudio && _decoderReader is not null)
+            _decoderReader.CurrentTime = target;
+        else if (_engine == PlaybackEngine.Libsndfile && _soundFileReader is not null)
             _soundFileReader.CurrentTime = target;
         else if (_engine == PlaybackEngine.Ffmpeg)
             RestartFfmpegAt(target);
         else
             _player.Position = target;
+    }
+
+    private bool TryOpenNativeDecoder(string path)
+    {
+        Exception? lastFailure = null;
+        foreach (var decoder in PlaybackDecoderPolicy.GetPreferredDecoders(Path.GetExtension(path)))
+        {
+            WaveStream? reader = null;
+            WasapiPlayer? output = null;
+            try
+            {
+                reader = decoder switch
+                {
+                    PlaybackDecoderKind.Libsndfile => new SoundFileReader(path),
+                    PlaybackDecoderKind.MediaFoundation => new AudioFileReader(path),
+                    _ => throw new NotSupportedException($"Unknown decoder: {decoder}")
+                };
+                output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
+                output.Init(reader);
+                output.Volume = (float)(_targetVolume * _fallbackFadeGain);
+                output.PlaybackStopped += NativeDecoder_PlaybackStopped;
+
+                _decoderReader = reader;
+                _wasapiOutput = output;
+                _engine = PlaybackEngine.NAudio;
+                _duration = reader.TotalTime;
+                _hasMedia = true;
+                _isOpening = false;
+                _isPlaying = true;
+                output.Play();
+                LogPlaybackMemorySnapshot($"{decoder.ToString().ToLowerInvariant()}-start");
+                AppDiagnostics.LogEvent("AVP-1140", "Native NAudio decoder started.",
+                    $"Decoder={decoder}; Path={path}; Format={reader.WaveFormat}; Duration={_duration}");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                lastFailure = ex;
+                if (output is not null)
+                {
+                    output.PlaybackStopped -= NativeDecoder_PlaybackStopped;
+                    try { output.Dispose(); } catch { }
+                }
+                try { reader?.Dispose(); } catch { }
+                AppDiagnostics.LogException("AVP-1141", $"{decoder} could not open '{Path.GetFileName(path)}'; trying the next decoder.", ex);
+            }
+        }
+
+        if (lastFailure is not null)
+            AppDiagnostics.LogEvent("AVP-1142", "Built-in decoder paths were exhausted; trying the Windows media fallback.",
+                $"File={Path.GetFileName(path)}; LastFailure={lastFailure.GetType().Name}: {lastFailure.Message}");
+        return false;
+    }
+
+    private void NativeDecoder_PlaybackStopped(object? sender, StoppedEventArgs e)
+    {
+        if (_disposed || _stoppingFallback || _engine != PlaybackEngine.NAudio) return;
+        _isPlaying = false;
+        if (e.Exception is not null)
+        {
+            AppDiagnostics.LogException("AVP-1143", "NAudio/WASAPI playback stopped with an error.", e.Exception);
+            PlaybackFailed?.Invoke($"Audio playback error: {e.Exception.Message}");
+        }
+        else
+        {
+            MediaEnded?.Invoke();
+        }
     }
 
     private void Player_MediaOpened(object? sender, EventArgs e)
@@ -667,15 +739,18 @@ public sealed class PlaybackService : IDisposable
     {
         var output = _wasapiOutput;
         var reader = _soundFileReader;
+        var decoderReader = _decoderReader;
         var ffmpegActive = _engine == PlaybackEngine.Ffmpeg;
         _wasapiOutput = null;
         _soundFileReader = null;
+        _decoderReader = null;
 
         if (output is not null)
         {
             _stoppingFallback = true;
             output.PlaybackStopped -= Fallback_PlaybackStopped;
             output.PlaybackStopped -= Ffmpeg_PlaybackStopped;
+            output.PlaybackStopped -= NativeDecoder_PlaybackStopped;
             try
             {
                 try { output.Stop(); }
@@ -691,6 +766,8 @@ public sealed class PlaybackService : IDisposable
 
         try { reader?.Dispose(); }
         catch (Exception ex) { AppDiagnostics.LogException("AVP-1115", "Disposing libsndfile reader.", ex); }
+        try { decoderReader?.Dispose(); }
+        catch (Exception ex) { AppDiagnostics.LogException("AVP-1144", "Disposing the active NAudio decoder reader.", ex); }
 
         if (ffmpegActive) ReleaseFfmpegProcess();
     }
