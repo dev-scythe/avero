@@ -45,9 +45,9 @@ public sealed class MediaFoundationReaderIntegrationTests
     private static string CreateWaveFixture()
     {
         var path = Path.Combine(Path.GetTempPath(), $"avero-mf-{Guid.NewGuid():N}.wav");
-        var samples = Enumerable.Repeat(0.125f, 96_000).ToArray();
+        var samples = Enumerable.Repeat((short)4_096, 96_000).ToArray();
         var bytes = MemoryMarshal.AsBytes(samples.AsSpan()).ToArray();
-        using (var writer = new WaveFileWriter(path, WaveFormat.CreateIeeeFloatWaveFormat(48_000, 2)))
+        using (var writer = new WaveFileWriter(path, new WaveFormat(48_000, 16, 2)))
             writer.Write(bytes, 0, bytes.Length);
         return path;
     }
