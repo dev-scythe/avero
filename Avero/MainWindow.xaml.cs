@@ -627,6 +627,37 @@ public partial class MainWindow : Window
             "Playback stopped", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
+    private void PlaybackProgress_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        SeekToProgressValue();
+    }
+
+    private void PlaybackProgress_PreviewKeyUp(object sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Left or Key.Right or Key.Home or Key.End or Key.PageUp or Key.PageDown)
+            SeekToProgressValue();
+    }
+
+    private void SeekToProgressValue()
+    {
+        if (!_playback.HasMedia || _playback.Duration <= TimeSpan.Zero) return;
+        try
+        {
+            var seconds = _playback.Duration.TotalSeconds * Math.Clamp(PlaybackProgress.Value, 0, 100) / 100d;
+            _playback.Seek(TimeSpan.FromSeconds(seconds));
+            _lastObservedPlaybackPosition = TimeSpan.FromSeconds(seconds);
+            _lastPlaybackProgressUtc = DateTime.UtcNow;
+            _playbackStallWarningLogged = false;
+        }
+        catch (Exception ex)
+        {
+            var incident = AppDiagnostics.LogException("AVP-1145", "Seeking within the active track", ex);
+            PlaybackStatusText.Text = "SEEK FAILED";
+            AppDiagnostics.LogEvent("AVP-1145", "Playback seek request failed.",
+                $"Incident={incident}; RequestedPercent={PlaybackProgress.Value:F1}; Duration={_playback.Duration}");
+        }
+    }
+
     private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_playback is not null) _playback.Volume = e.NewValue / 100d;
@@ -644,7 +675,8 @@ public partial class MainWindow : Window
             if (duration > TimeSpan.Zero)
             {
                 DurationText.Text = DurationFormatter.Format(duration);
-                PlaybackProgress.Value = Math.Clamp(position.TotalSeconds / duration.TotalSeconds * 100, 0, 100);
+                if (!PlaybackProgress.IsMouseCaptureWithin)
+                    PlaybackProgress.Value = Math.Clamp(position.TotalSeconds / duration.TotalSeconds * 100, 0, 100);
             }
         }
         catch (Exception ex)
