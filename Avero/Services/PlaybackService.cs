@@ -501,7 +501,7 @@ public sealed class PlaybackService : IDisposable
         var provider = _ffmpegProvider;
         _ffmpegProvider = null;
         try { provider?.Dispose(); }
-        catch (Exception ex) { AppDiagnostics.LogException("AVP-1127", "Disposing the FFmpeg PCM stream.", ex); }
+        catch (Exception ex) { AppDiagnostics.LogException("AVP-1129", "Disposing the FFmpeg PCM stream.", ex); }
 
         var process = _ffmpegProcess;
         _ffmpegProcess = null;
@@ -514,7 +514,6 @@ public sealed class PlaybackService : IDisposable
             if (_ffmpegErrorHandler is not null)
                 process.ErrorDataReceived -= _ffmpegErrorHandler;
             try { process.CancelErrorRead(); } catch (InvalidOperationException) { }
-            catch (ObjectDisposedException) { }
 
             try
             {
@@ -543,7 +542,7 @@ public sealed class PlaybackService : IDisposable
         {
             _ffmpegErrorHandler = null;
             try { process.Dispose(); }
-            catch (Exception ex) { AppDiagnostics.LogException("AVP-1127", "Disposing the FFmpeg process handle.", ex); }
+            catch (Exception ex) { AppDiagnostics.LogException("AVP-1129", "Disposing the FFmpeg process handle.", ex); }
         }
     }
 
