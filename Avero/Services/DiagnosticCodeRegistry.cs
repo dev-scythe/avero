@@ -68,7 +68,7 @@ public static class DiagnosticCodeRegistry
         new("AVP-1142", "Decoder", "Info", "Native decoders exhausted", "The preferred native decoder paths failed and Avero is moving to its compatibility fallback.", "Informational recovery event; inspect AVP-1141 records for the specific decoder failures."),
         new("AVP-1143", "Audio output", "Error", "NAudio playback stopped with an error", "The native NAudio playback stream stopped because of an output or decoder exception.", "Check the Windows output device and review the exception. Retry after confirming the device is available."),
         new("AVP-1144", "Decoder", "Warning", "NAudio decoder disposal failed", "A native NAudio decoder reader could not be disposed cleanly.", "Close Avero normally and include the diagnostic log if the warning repeats."),
-        new("AVP-1145", "Playback controls", "Warning", "Seek request failed", "A request to change the current playback position could not be completed.", "Try seeking again. If the failure repeats, include the track format and diagnostic log.");
+        new("AVP-1145", "Playback controls", "Warning", "Seek request failed", "A request to change the current playback position could not be completed.", "Try seeking again. If the failure repeats, include the track format and diagnostic log."),
     ];
 
     private static readonly IReadOnlyDictionary<string, DiagnosticCodeInfo> ByCode =
