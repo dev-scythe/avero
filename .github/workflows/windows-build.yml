@@ -5,6 +5,7 @@ on:
     branches: [ main, 'rebuild/**' ]
     paths:
       - 'Avero/**'
+      - 'Avero.Tests/**'
       - '.github/workflows/windows-build.yml'
   pull_request:
     paths:
@@ -28,6 +29,8 @@ jobs:
         run: dotnet restore .\Avero\Avero.csproj
       - name: Build
         run: dotnet build .\Avero\Avero.csproj -c Release -p:Platform=x64 --no-restore
+      - name: Test playback decoder policy
+        run: dotnet test .\\Avero.Tests\\Avero.Tests.csproj -c Release -p:Platform=x64
       - name: Publish self-contained x64 app
         run: dotnet publish .\Avero\Avero.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -o .\artifacts\Avero
       - name: Download and verify libsndfile
