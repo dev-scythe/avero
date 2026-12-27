@@ -20,7 +20,10 @@ public sealed class MediaFoundationReaderIntegrationTests
                 ? AudioSubtypes.MFAudioFormat_AAC
                 : AudioSubtypes.MFAudioFormat_WMAudioV8;
             var bitrates = MediaFoundationEncoder.GetEncodeBitrates(subtype, 48_000, 2);
-            if (bitrates.Length == 0) return;
+            if (codec == "aac")
+                Assert.NotEmpty(bitrates);
+            else if (bitrates.Length == 0)
+                return;
 
             using (var source = new WaveFileReader(sourcePath))
             {
