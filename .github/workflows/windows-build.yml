@@ -31,7 +31,7 @@ jobs:
       - name: Build
         run: dotnet build .\Avero\Avero.csproj -c Release -p:Platform=x64 --no-restore
       - name: Build playback tests
-        run: dotnet build .\\Avero.Tests\\Avero.Tests.csproj -c Release -p:Platform=x64 --no-restore
+        run: dotnet build .\Avero.Tests\Avero.Tests.csproj -c Release -p:Platform=x64 --no-restore
       - name: Publish self-contained x64 app
         run: dotnet publish .\Avero\Avero.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -o .\artifacts\Avero
       - name: Download and verify libsndfile
