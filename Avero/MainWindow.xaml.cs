@@ -391,6 +391,10 @@ public partial class MainWindow : Window
         if (_playback.IsPlaying)
         {
             _playback.Pause();
+            var pausedTrack = _queueIndex >= 0 && _queueIndex < _playQueue.Count ? _playQueue[_queueIndex] : null;
+            if (pausedTrack is not null)
+                _playbackHistory.Record("Paused", pausedTrack.FileName, pausedTrack.Format, "Playback paused by user.");
+            RefreshPlaybackHistory();
             PlayPauseButton.Content = "▶";
             PlayPauseButton.ToolTip = "Play";
             PlaybackStatusText.Text = "PAUSED";
@@ -400,6 +404,10 @@ public partial class MainWindow : Window
         if (_playback.HasMedia)
         {
             _playback.Play();
+            var resumedTrack = _queueIndex >= 0 && _queueIndex < _playQueue.Count ? _playQueue[_queueIndex] : null;
+            if (resumedTrack is not null)
+                _playbackHistory.Record("Resumed", resumedTrack.FileName, resumedTrack.Format, "Playback resumed.");
+            RefreshPlaybackHistory();
             PlayPauseButton.Content = "Ⅱ";
             PlayPauseButton.ToolTip = "Pause";
             PlaybackStatusText.Text = "PLAYING";
@@ -563,6 +571,7 @@ public partial class MainWindow : Window
         }
         else
         {
+            EndPlaybackHistory("Track finished");
             _playback.Stop();
             _playbackTimer.Stop();
             PlayPauseButton.Content = "▶";
