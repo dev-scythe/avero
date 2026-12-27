@@ -139,6 +139,30 @@
                         <TextBlock x:Name="DiagnosticCodeCountText" Foreground="{StaticResource MutedBrush}" FontSize="10" Margin="0,10,0,0"/>
                     </StackPanel>
                 </Border>
+                <Border Background="{StaticResource PanelBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,14">
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock Text="Playback history" FontSize="17" FontWeight="SemiBold"/>
+                            <Button Content="Refresh" Click="RefreshPlaybackHistory_Click" DockPanel.Dock="Right" Padding="10,5"/>
+                        </DockPanel>
+                        <TextBlock Text="Recent playback sessions and recovery outcomes. Only track file names are recorded; full library paths are excluded." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,12"/>
+                        <ListBox x:Name="PlaybackHistoryList" Background="{StaticResource ElevatedBrush}" BorderThickness="0" Foreground="{StaticResource TextBrush}" MaxHeight="210" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="4,5">
+                                        <DockPanel>
+                                            <TextBlock Text="{Binding Event}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Timestamp, StringFormat={}{0:HH:mm:ss}}" Foreground="{StaticResource MutedBrush}" DockPanel.Dock="Right" FontSize="10"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding FileName}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Message}" FontSize="10" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding ErrorCode}" FontSize="10" Foreground="{StaticResource AccentBrush}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel>
+                </Border>
                 <Border x:Name="FfmpegStatusPanel" Background="{StaticResource PanelBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,14" Visibility="Collapsed">
                     <StackPanel>
                         <TextBlock Text="FFmpeg detected" FontSize="15" FontWeight="SemiBold"/>
