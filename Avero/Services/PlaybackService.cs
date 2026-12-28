@@ -247,9 +247,27 @@ public sealed class PlaybackService : IDisposable
                 if (output is not null)
                 {
                     output.PlaybackStopped -= NativeDecoder_PlaybackStopped;
-                    try { output.Dispose(); } catch { }
+                    if (ReferenceEquals(_wasapiOutput, output)) _wasapiOutput = null;
+                    try { output.Dispose(); }
+                    catch (Exception disposeException)
+                    {
+                        AppDiagnostics.LogException("AVP-1114", "Disposing a decoder output after an unsuccessful open.", disposeException);
+                    }
                 }
-                try { reader?.Dispose(); } catch { }
+                if (ReferenceEquals(_decoderReader, reader)) _decoderReader = null;
+                if (ReferenceEquals(_soundFileReader, reader)) _soundFileReader = null;
+                if (reader is not null)
+                {
+                    try { reader.Dispose(); }
+                    catch (Exception disposeException)
+                    {
+                        AppDiagnostics.LogException("AVP-1144", "Disposing a decoder reader after an unsuccessful open.", disposeException);
+                    }
+                }
+                _engine = PlaybackEngine.None;
+                _hasMedia = false;
+                _isPlaying = false;
+                _duration = TimeSpan.Zero;
                 AppDiagnostics.LogException("AVP-1141", $"{decoder} could not open '{Path.GetFileName(path)}'; trying the next decoder.", ex);
             }
         }
@@ -356,8 +374,19 @@ public sealed class PlaybackService : IDisposable
             }
             catch
             {
-                output.Dispose();
-                reader.Dispose();
+                output.PlaybackStopped -= Fallback_PlaybackStopped;
+                if (ReferenceEquals(_wasapiOutput, output)) _wasapiOutput = null;
+                if (ReferenceEquals(_soundFileReader, reader)) _soundFileReader = null;
+                try { output.Dispose(); }
+                catch (Exception disposeException)
+                {
+                    AppDiagnostics.LogException("AVP-1114", "Disposing a failed libsndfile output.", disposeException);
+                }
+                try { reader.Dispose(); }
+                catch (Exception disposeException)
+                {
+                    AppDiagnostics.LogException("AVP-1115", "Disposing a failed libsndfile reader.", disposeException);
+                }
                 throw;
             }
         }
@@ -403,7 +432,18 @@ public sealed class PlaybackService : IDisposable
                 LogPlaybackMemorySnapshot("ffmpeg-start");
                 AppDiagnostics.LogEvent("AVP-1121", "FFmpeg fallback started.", $"Executable: {executable}; File: {_currentFilePath}; Output: 48000 Hz stereo float PCM.");
             }
-            catch { output.Dispose(); ReleaseFfmpegProcess(); throw; }
+            catch
+            {
+                output.PlaybackStopped -= Ffmpeg_PlaybackStopped;
+                if (ReferenceEquals(_wasapiOutput, output)) _wasapiOutput = null;
+                try { output.Dispose(); }
+                catch (Exception disposeException)
+                {
+                    AppDiagnostics.LogException("AVP-1114", "Disposing a failed FFmpeg output.", disposeException);
+                }
+                ReleaseFfmpegProcess();
+                throw;
+            }
         }
         catch (Exception ex)
         {
