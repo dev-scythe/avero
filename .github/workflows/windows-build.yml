@@ -6,6 +6,8 @@ on:
     paths:
       - 'Avero/**'
       - 'Avero.Tests/**'
+      - 'tools/**'
+      - 'README.md'
       - '.github/workflows/windows-build.yml'
   pull_request:
     paths:
@@ -62,6 +64,20 @@ jobs:
           if ($null -eq $testAssembly) { throw 'Playback test assembly was not produced.' }
           Copy-Item '.\artifacts\Avero\sndfile.dll' $testAssembly.DirectoryName
           dotnet test .\Avero.Tests\Avero.Tests.csproj -c Release -p:Platform=x64 --no-build
+      - name: Validate diagnostics collector PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path '.\tools\Collect-AveroDiagnostics.ps1'),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            throw 'Diagnostics collector contains PowerShell syntax errors.'
+          }
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
