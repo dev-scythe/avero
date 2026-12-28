@@ -66,7 +66,7 @@ jobs:
           if ($null -eq $testAssembly) { throw 'Playback test assembly was not produced.' }
           Copy-Item '.\artifacts\Avero\sndfile.dll' $testAssembly.DirectoryName
           dotnet test .\Avero.Tests\Avero.Tests.csproj -c Release -p:Platform=x64 --no-build
-      - name: Validate diagnostics collector PowerShell syntax
+      - name: Validate and smoke-test diagnostics collector
         shell: pwsh
         run: |
           $tokens = $null
@@ -80,6 +80,21 @@ jobs:
             $errors | ForEach-Object { Write-Error $_.Message }
             throw 'Diagnostics collector contains PowerShell syntax errors.'
           }
+
+          $smokeDirectory = Join-Path $env:RUNNER_TEMP 'AveroDiagnosticsSmoke'
+          & '.\tools\Collect-AveroDiagnostics.ps1' -SinceDays 1 -OutputDirectory $smokeDirectory
+          $bundle = Get-ChildItem -LiteralPath $smokeDirectory -Filter 'Avero-Diagnostics-*.zip' -File | Select-Object -First 1
+          if ($null -eq $bundle) { throw 'Diagnostics collector did not produce a ZIP bundle.' }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($bundle.FullName)
+          try {
+            $entries = @($archive.Entries | ForEach-Object { $_.FullName })
+            foreach ($required in @('README.txt', 'system.txt', 'audio-devices.txt', 'application-crash-events.txt')) {
+              if ($entries -notcontains $required) { throw "Diagnostics bundle is missing $required." }
+            }
+          }
+          finally { $archive.Dispose() }
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
