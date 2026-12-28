@@ -13,6 +13,8 @@ on:
     paths:
       - 'Avero/**'
       - 'Avero.Tests/**'
+      - 'tools/**'
+      - 'README.md'
       - '.github/workflows/windows-build.yml'
   workflow_dispatch:
 
