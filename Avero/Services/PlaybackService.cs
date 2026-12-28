@@ -77,6 +77,7 @@ public sealed class PlaybackService : IDisposable
 
         ReplaceMediaPlayer();
         ReleaseFallback();
+        _engine = PlaybackEngine.None;
         _isPlaying = false;
         _hasMedia = false;
         _isOpening = true;
