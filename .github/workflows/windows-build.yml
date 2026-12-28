@@ -95,6 +95,12 @@ jobs:
             }
           }
           finally { $archive.Dispose() }
+      - name: Include playback diagnostics collector in artifact
+        shell: pwsh
+        run: |
+          $destination = '.\artifacts\Avero\diagnostics'
+          New-Item -ItemType Directory -Path $destination -Force | Out-Null
+          Copy-Item '.\tools\Collect-AveroDiagnostics.ps1' $destination
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
