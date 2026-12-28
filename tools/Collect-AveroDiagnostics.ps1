@@ -53,13 +53,21 @@ try {
     $cpu = Get-SafeCim 'Win32_Processor' |
         Select-Object -First 1 Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed
 
+    $dotnetRuntimes = 'Not installed (Avero is self-contained).'
+    try {
+        if (Get-Command dotnet -ErrorAction SilentlyContinue) {
+            $dotnetRuntimes = (& dotnet --list-runtimes 2>&1 | Out-String).Trim()
+        }
+    }
+    catch { $dotnetRuntimes = "Runtime query unavailable: $($_.Exception.Message)" }
+
     Save-Report 'system.txt' ([pscustomobject]@{
         CollectedAt = $started.ToString('o')
         Computer = $computer
         OperatingSystem = $os
         Processor = $cpu
         PowerShell = $PSVersionTable.PSVersion.ToString()
-        DotNetRuntimes = (& dotnet --list-runtimes 2>&1 | Out-String).Trim()
+        DotNetRuntimes = $dotnetRuntimes
     })
 
     $audioEndpoints = @()
@@ -92,18 +100,25 @@ try {
     $appProcesses = @()
     try {
         $appProcesses = @(Get-CimInstance Win32_Process -Filter "Name='Avero.exe'" -ErrorAction Stop |
-            Select-Object ProcessId, ExecutablePath, CreationDate)
+            ForEach-Object {
+                [pscustomobject]@{
+                    ProcessId = $_.ProcessId
+                    ExecutablePath = if ($IncludeFullPaths) { $_.ExecutablePath } else { '<install-path-redacted>\Avero.exe' }
+                    CreationDate = $_.CreationDate
+                }
+            })
     }
     catch { $appProcesses = @("Avero process query unavailable: $($_.Exception.Message)") }
 
     $appFiles = @()
     $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
-    foreach ($candidate in @(
+    $candidatePaths = @(
         (Join-Path $env:PUBLIC 'Avero\Avero.exe'),
         (Join-Path $env:ProgramFiles 'Avero\Avero.exe'),
-        (Join-Path $programFilesX86 'Avero\Avero.exe'),
         (Join-Path $env:LOCALAPPDATA 'Programs\Avero\Avero.exe')
-    )) {
+    )
+    if ($programFilesX86) { $candidatePaths += Join-Path $programFilesX86 'Avero\Avero.exe' }
+    foreach ($candidate in $candidatePaths) {
         if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
             $file = Get-Item -LiteralPath $candidate
             $appFiles += [pscustomobject]@{
