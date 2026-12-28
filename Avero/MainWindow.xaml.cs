@@ -393,7 +393,12 @@ public partial class MainWindow : Window
         if (_playback.IsOpening) return;
         if (_playback.IsPlaying)
         {
-            _playback.Pause();
+            try { _playback.Pause(); }
+            catch (Exception ex)
+            {
+                HandlePlaybackControlFailure("pause", ex);
+                return;
+            }
             var pausedTrack = _queueIndex >= 0 && _queueIndex < _playQueue.Count ? _playQueue[_queueIndex] : null;
             if (pausedTrack is not null)
                 _playbackHistory.Record("Paused", pausedTrack.FileName, pausedTrack.Format, "Playback paused by user.");
@@ -406,7 +411,12 @@ public partial class MainWindow : Window
 
         if (_playback.HasMedia)
         {
-            _playback.Play();
+            try { _playback.Play(); }
+            catch (Exception ex)
+            {
+                HandlePlaybackControlFailure("resume", ex);
+                return;
+            }
             var resumedTrack = _queueIndex >= 0 && _queueIndex < _playQueue.Count ? _playQueue[_queueIndex] : null;
             if (resumedTrack is not null)
                 _playbackHistory.Record("Resumed", resumedTrack.FileName, resumedTrack.Format, "Playback resumed.");
@@ -427,6 +437,12 @@ public partial class MainWindow : Window
             _queueIndex = 0;
             PlayQueueItem(_queueIndex);
         }
+    }
+
+    private void HandlePlaybackControlFailure(string operation, Exception exception)
+    {
+        var incident = AppDiagnostics.LogException("AVP-1002", $"Executing playback {operation} command", exception);
+        Playback_PlaybackFailed($"AVP-1002: Playback {operation} failed. Incident: {incident}. {exception.Message}");
     }
 
     private void StopButton_Click(object sender, RoutedEventArgs e)
