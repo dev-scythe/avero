@@ -32,7 +32,7 @@ function Protect-Text {
 function Save-Report {
     param(
         [Parameter(Mandatory = $true)][string]$Name,
-        [Parameter(Mandatory = $true)]$Data
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()]$Data
     )
     $path = Join-Path $workRoot $Name
     ($Data | Out-String -Width 240) | Set-Content -LiteralPath $path -Encoding UTF8
