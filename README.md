@@ -38,3 +38,13 @@ Playback uses one NAudio/WASAPI output path with ordered decoder selection:
 - Playback sessions share one lifecycle for play, pause, seek, stop, volume, track transitions, and resource cleanup.
 
 The decoder policy has automated unit tests in `Avero.Tests`. Windows CI also loads the exact bundled libsndfile binary and performs generated-fixture encode/decode checks for WAV, AIFF, FLAC, Ogg/Vorbis, Opus, MP3, AAC/MP4, and WMA (where the Windows encoder is available) before publishing the self-contained x64 build. CI verifies compilation and policy behavior; it does not prove audio output on every Windows device or validate every real-world media file. Manual playback validation remains a release gate.
+
+## Playback diagnostics
+
+A one-command, read-only PowerShell collector is available at `tools/Collect-AveroDiagnostics.ps1`. Run it after reproducing a playback issue and closing Avero:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Collect-AveroDiagnostics.ps1
+```
+
+It creates a ZIP on the Desktop containing recent Avero logs, relevant Windows application crash events, audio endpoint and driver details, OS/build information, and app version/hash information when the executable is found. It does not require administrator rights and does not upload anything. Absolute paths are redacted by default. Crash dumps are excluded unless explicitly requested with `-IncludeCrashDumps`; dumps can contain sensitive memory contents.
