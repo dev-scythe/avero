@@ -19,6 +19,7 @@ public sealed class PlaybackDiagnosticsSession
         TrackName = Path.GetFileName(filePath ?? "unknown");
         Format = Path.GetExtension(filePath ?? string.Empty).TrimStart('.').ToUpperInvariant();
         if (string.IsNullOrWhiteSpace(Format)) Format = "UNKNOWN";
+        AppDiagnostics.SetPlaybackCorrelation(OperationId, SessionId);
         Record("AVP-1300", "Playback operation created.",
             $"RequestedStartPositionMs=0; Track={TrackName}; Format={Format}");
     }
@@ -54,9 +55,12 @@ public sealed class PlaybackDiagnosticsSession
             Record("AVP-1304", "Playback position checkpoint reached.", $"CheckpointMs=3000; PositionMs={ms:F0}");
     }
 
-    public void End(string reason, TimeSpan finalPosition) =>
+    public void End(string reason, TimeSpan finalPosition)
+    {
         Record("AVP-1305", "Playback operation ended.",
             $"Reason={reason}; FinalPositionMs={finalPosition.TotalMilliseconds:F0}; DurationMs={_clock.Elapsed.TotalMilliseconds:F0}");
+        AppDiagnostics.SetPlaybackCorrelation(null, null);
+    }
 }
 
 /// <summary>Observes the first decoded buffer passed to the WASAPI output reader.</summary>

@@ -12,6 +12,14 @@ namespace Avero.Services;
 public static class AppDiagnostics
 {
     private static readonly object Sync = new();
+    private static string? _activePlaybackOperationId;
+    private static string? _activePlaybackSessionId;
+    public static void SetPlaybackCorrelation(string? operationId, string? sessionId)
+    {
+        Volatile.Write(ref _activePlaybackOperationId, operationId);
+        Volatile.Write(ref _activePlaybackSessionId, sessionId);
+    }
+
     public static string LogDirectoryPath => LogDirectory;
     private static readonly string LogDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Avero", "Logs");
@@ -38,6 +46,7 @@ public static class AppDiagnostics
         var details = new StringBuilder()
             .AppendLine($"[{DateTimeOffset.Now:O}] ERROR {errorCode} Incident={incidentId}")
             .AppendLine($"Context: {context}")
+            .AppendLine($"PlaybackOperationId={Volatile.Read(ref _activePlaybackOperationId) ?? "none"}; PlaybackSessionId={Volatile.Read(ref _activePlaybackSessionId) ?? "none"}")
             .AppendLine($"OS: {Environment.OSVersion}; Runtime: {Environment.Version}; Process: {(Environment.Is64BitProcess ? "x64" : "x86")}")
             .AppendLine(exception.ToString())
             .AppendLine(new string('-', 72))
@@ -50,6 +59,7 @@ public static class AppDiagnostics
     {
         var details = $"[{DateTimeOffset.Now:O}] EVENT {errorCode}{Environment.NewLine}" +
                       (context is null ? string.Empty : $"Context: {context}{Environment.NewLine}") +
+                      $"PlaybackOperationId={Volatile.Read(ref _activePlaybackOperationId) ?? "none"}; PlaybackSessionId={Volatile.Read(ref _activePlaybackSessionId) ?? "none"}{Environment.NewLine}" +
                       $"{message}{Environment.NewLine}{new string('-', 72)}{Environment.NewLine}";
         Write(details);
     }
