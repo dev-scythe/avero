@@ -1,3 +1,4 @@
+using System.IO;
 using NAudio.Wave;
 
 namespace Avero.Services;
@@ -76,7 +77,7 @@ public sealed class DiagnosticWaveProvider : IWaveProvider
 
     public int Read(byte[] buffer, int offset, int count)
     {
-        var read = _source.Read(buffer, offset, count);
+        var read = _source.Read(buffer.AsSpan(offset, count));
         if (read > 0) _session.FirstBuffer(read, SafePosition(), WaveFormat.AverageBytesPerSecond, WaveFormat.ToString());
         return read;
     }
