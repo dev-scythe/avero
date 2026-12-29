@@ -77,15 +77,17 @@ public sealed class DiagnosticWaveProvider : IWaveProvider
 
     public int Read(byte[] buffer, int offset, int count)
     {
+        var readPosition = SafePosition();
         var read = _source.Read(buffer.AsSpan(offset, count));
-        if (read > 0) _session.FirstBuffer(read, SafePosition(), WaveFormat.AverageBytesPerSecond, WaveFormat.ToString());
+        if (read > 0) _session.FirstBuffer(read, readPosition, WaveFormat.AverageBytesPerSecond, WaveFormat.ToString());
         return read;
     }
 
     public int Read(Span<byte> buffer)
     {
+        var readPosition = SafePosition();
         var read = _source.Read(buffer);
-        if (read > 0) _session.FirstBuffer(read, SafePosition(), WaveFormat.AverageBytesPerSecond, WaveFormat.ToString());
+        if (read > 0) _session.FirstBuffer(read, readPosition, WaveFormat.AverageBytesPerSecond, WaveFormat.ToString());
         return read;
     }
 
