@@ -766,6 +766,7 @@ public partial class MainWindow : Window
         _pageCancellation?.Cancel();
         Diagnostics.RecordOperation("shutdown", "begin");
         EndPlaybackHistory("Application closed");
+        _playback.Stop("application-shutdown");
         _playback.Dispose();
         base.OnClosing(e);
     }

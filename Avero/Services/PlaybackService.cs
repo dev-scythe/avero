@@ -130,7 +130,7 @@ public sealed class PlaybackService : IDisposable
         ThrowIfDisposed();
         if (!_hasMedia || !_isPlaying || duration <= TimeSpan.Zero)
         {
-            Stop();
+            Stop("transition-no-fade");
             return;
         }
 
@@ -171,7 +171,7 @@ public sealed class PlaybackService : IDisposable
             }
             AppDiagnostics.LogEvent("AVP-1201", "Track transition fade-out completed.",
                 $"Engine={_engine}; ElapsedMs={clock.Elapsed.TotalMilliseconds:F0}; File={Path.GetFileName(_currentFilePath)}");
-            Stop();
+            Stop("track-transition-complete");
         }
         catch (OperationCanceledException)
         {
@@ -181,11 +181,11 @@ public sealed class PlaybackService : IDisposable
         }
     }
 
-    public void Stop()
+    public void Stop(string reason = "stop")
     {
         if (_disposed) return;
         var finalPosition = Position;
-        _playbackDiagnostics?.End("stop", finalPosition);
+        _playbackDiagnostics?.End(reason, finalPosition);
         _playbackDiagnostics = null;
         ReplaceMediaPlayer();
         ReleaseFallback();
