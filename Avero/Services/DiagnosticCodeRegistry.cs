@@ -26,6 +26,11 @@ public static class DiagnosticCodeRegistry
         new("AVO-9011", "Startup", "Info", "Application startup completed", "Avero recorded total startup initialization duration.", "Informational event; use elapsed time when comparing startup performance across builds."),
         new("AVO-9012", "Shutdown", "Info", "Application shutdown entered", "Avero began its orderly shutdown sequence.", "Informational event; inspect later cleanup warnings if shutdown appears incomplete."),
         new("AVO-9013", "Shutdown", "Info", "Application shutdown completed", "Avero recorded shutdown completion and elapsed duration.", "Informational event; compare with shutdown-entry time if the application takes unusually long to close."),
+        new("AVO-9014", "Startup", "Info", "Main window load started", "The main window began loading its initial library view.", "Compare with database initialization and first-page completion to locate slow startup stages."),
+        new("AVO-9015", "Library", "Info", "Library database initialized", "The local library database initialization duration was recorded.", "Informational event; compare durations if startup becomes slower."),
+        new("AVO-9016", "Library", "Info", "Main window ready", "The initial library page became ready and its visible and total track counts were recorded.", "Use this as the user-visible startup completion checkpoint."),
+        new("AVO-9017", "Library", "Error", "Initial library load failed", "The initial library view could not be loaded.", "Review the incident exception and database access details in the log."),
+        new("AVO-9018", "Startup", "Info", "Main window load sequence finished", "The initial main-window loading sequence ended and its total duration was recorded.", "Compare with the main-window-ready checkpoint to identify delayed UI work."),
 
         new("AVD-0001", "Diagnostics settings", "Warning", "Could not load diagnostics preferences", "Saved diagnostic preferences could not be read; defaults were used.", "Check whether the diagnostics-settings.json file is readable. Avero can recreate preferences when saved again."),
         new("AVD-0002", "Diagnostics settings", "Error", "Could not save diagnostics preferences", "A change to diagnostic preferences could not be persisted.", "Check folder permissions and available disk space, then retry."),

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -65,6 +66,8 @@ public partial class MainWindow : Window
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        var loadClock = Stopwatch.StartNew();
+        AppDiagnostics.LogEvent("AVO-9014", "Main window load started.");
         _diagnosticsPreferences = DiagnosticsPreferences.Load();
         StartLoggingOnStartupCheckBox.IsChecked = _diagnosticsPreferences.StartLoggingOnStartup;
         LogLocationText.Text = $"Log folder: {AppDiagnostics.LogDirectoryPath}";
@@ -74,20 +77,24 @@ public partial class MainWindow : Window
         try
         {
             await _repository.InitializeAsync();
+            AppDiagnostics.LogEvent("AVO-9015", "Library database initialization completed.", $"ElapsedMs={loadClock.Elapsed.TotalMilliseconds:F0}");
             await LoadPageAsync();
             var folders = await _repository.LoadFolderPathsAsync();
             LibraryPathText.Text = folders.Count == 0
                 ? "Your library is stored locally on this device."
                 : folders.Count == 1 ? folders[0] : $"{folders.Count:N0} music folders indexed";
             ScanStatusText.Text = "Library loaded";
+            AppDiagnostics.LogEvent("AVO-9016", "Main window and initial library page are ready.", $"ElapsedMs={loadClock.Elapsed.TotalMilliseconds:F0}; VisibleTracks={_tracks.Count}; TotalTracks={_totalTracks}");
         }
         catch (Exception ex)
         {
+            AppDiagnostics.LogException("AVO-9017", "Loading the initial library view", ex);
             ScanStatusText.Text = "Library unavailable";
             MessageBox.Show(this, ex.Message, "Avero library", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
+            AppDiagnostics.LogEvent("AVO-9018", "Main window load sequence finished.", $"ElapsedMs={loadClock.Elapsed.TotalMilliseconds:F0}");
             AddFolderButton.IsEnabled = true;
             UpdateEmptyState();
         }
