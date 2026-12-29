@@ -174,7 +174,7 @@ try {
     $appLogPath = Join-Path $env:LOCALAPPDATA 'Avero\Logs'
     $copiedLogs = @()
     if (Test-Path -LiteralPath $appLogPath -PathType Container) {
-        Get-ChildItem -LiteralPath $appLogPath -Filter 'avero-*.log' -File |
+        Get-ChildItem -LiteralPath $appLogPath -Filter 'avero-*.log*' -File |
             Where-Object { $_.LastWriteTime -ge $since } |
             Sort-Object LastWriteTime -Descending |
             ForEach-Object {
@@ -189,6 +189,20 @@ try {
                 }
             }
     }
+
+    $historyPath = Join-Path $appLogPath 'playback-history.jsonl'
+    if (Test-Path -LiteralPath $historyPath -PathType Leaf) {
+        try {
+            $historyDestination = Join-Path $logRoot 'playback-history.jsonl'
+            $historyText = Get-Content -LiteralPath $historyPath -Raw -ErrorAction Stop
+            if (-not $IncludeFullPaths) { $historyText = Protect-Text $historyText }
+            Set-Content -LiteralPath $historyDestination -Value $historyText -Encoding UTF8
+        }
+        catch {
+            Set-Content -LiteralPath (Join-Path $logRoot 'playback-history-copy-error.txt') -Value $_.Exception.Message -Encoding UTF8
+        }
+    }
+
     Save-Report 'copied-app-logs.txt' $copiedLogs
 
     $dumpDirectory = Join-Path $env:LOCALAPPDATA 'CrashDumps'
@@ -215,7 +229,7 @@ Collected: $($started.ToString('o'))
 Lookback: $SinceDays day(s)
 
 This bundle was created locally. The script does not upload or transmit anything.
-It includes Windows/audio device details, Avero crash events, and recent Avero logs.
+It includes Windows/audio device details, Avero crash events, recent Avero logs, and bounded playback-session history.
 
 Privacy:
 - Absolute paths in logs and event messages are redacted by default.
