@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     private TimeSpan _lastObservedPlaybackPosition;
     private DateTime _lastPlaybackProgressUtc = DateTime.UtcNow;
     private bool _playbackStallWarningLogged;
+    private bool _seekCommitPending;
     private PerformanceDiagnostics Diagnostics => Application.Current.Properties["PerformanceDiagnostics"] as PerformanceDiagnostics
         ?? throw new InvalidOperationException("Performance diagnostics were not initialized during application startup.");
     private DiagnosticsPreferences _diagnosticsPreferences = new();
@@ -645,9 +646,20 @@ public partial class MainWindow : Window
             "Playback stopped", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
+    private void PlaybackProgress_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _seekCommitPending = true;
+    }
+
     private void PlaybackProgress_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        SeekToProgressValue();
+        // Let the Slider finish applying the click/drag value before seeking. Keep the
+        // playback timer from replacing that value while this deferred commit is queued.
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            _seekCommitPending = false;
+            if (!_closing) SeekToProgressValue();
+        }));
     }
 
     private void PlaybackProgress_PreviewKeyUp(object sender, KeyEventArgs e)
@@ -693,7 +705,7 @@ public partial class MainWindow : Window
             if (duration > TimeSpan.Zero)
             {
                 DurationText.Text = DurationFormatter.Format(duration);
-                if (!PlaybackProgress.IsMouseCaptureWithin)
+                if (!_seekCommitPending && !PlaybackProgress.IsMouseCaptureWithin)
                     PlaybackProgress.Value = Math.Clamp(position.TotalSeconds / duration.TotalSeconds * 100, 0, 100);
             }
         }

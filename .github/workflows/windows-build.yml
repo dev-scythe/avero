@@ -2,7 +2,7 @@ name: Windows build
 
 on:
   push:
-    branches: [ main, 'rebuild/**' ]
+    branches: [ main, 'rebuild/**', 'recovery/**' ]
     paths:
       - 'Avero/**'
       - 'Avero.Tests/**'
