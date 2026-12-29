@@ -33,6 +33,7 @@ public sealed class PlaybackService : IDisposable
     private double _fallbackFadeGain = 1;
     private DispatcherTimer? _wmpFadeTimer;
     private Stopwatch? _wmpFadeClock;
+    private PlaybackDiagnosticsSession? _playbackDiagnostics;
 
     private enum PlaybackEngine { None, WindowsMediaPlayer, NAudio, Libsndfile, Ffmpeg }
 
@@ -52,6 +53,7 @@ public sealed class PlaybackService : IDisposable
         _ => _player.Position
     };
     public TimeSpan Duration => _duration;
+    public void RecordDiagnosticPosition(TimeSpan position) => _playbackDiagnostics?.Position(position);
     public double Volume
     {
         get => _targetVolume;
@@ -83,6 +85,7 @@ public sealed class PlaybackService : IDisposable
         _isOpening = true;
         _duration = TimeSpan.Zero;
         _currentFilePath = Path.GetFullPath(filePath);
+        _playbackDiagnostics = new PlaybackDiagnosticsSession(_currentFilePath);
         if (TryOpenNativeDecoder(_currentFilePath)) return;
         _engine = PlaybackEngine.WindowsMediaPlayer;
         AppDiagnostics.LogEvent("AVP-1104", "Preflight before MediaPlayer.Open fallback.", DescribeFile(_currentFilePath));
@@ -181,6 +184,9 @@ public sealed class PlaybackService : IDisposable
     public void Stop()
     {
         if (_disposed) return;
+        var finalPosition = Position;
+        _playbackDiagnostics?.End("stop", finalPosition);
+        _playbackDiagnostics = null;
         ReplaceMediaPlayer();
         ReleaseFallback();
         _engine = PlaybackEngine.None;
@@ -205,6 +211,7 @@ public sealed class PlaybackService : IDisposable
             RestartFfmpegAt(target);
         else
             _player.Position = target;
+        _playbackDiagnostics?.Record("AVP-1306", "Playback seek requested.", $"RequestedPositionMs={target.TotalMilliseconds:F0}; Engine={_engine}");
     }
 
     private bool TryOpenNativeDecoder(string path)
@@ -223,7 +230,8 @@ public sealed class PlaybackService : IDisposable
                     _ => throw new NotSupportedException($"Unknown decoder: {decoder}")
                 };
                 output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
-                output.Init(reader);
+                output.Init(new DiagnosticWaveProvider(reader, _playbackDiagnostics ?? new PlaybackDiagnosticsSession(path), () => reader.CurrentTime));
+                _playbackDiagnostics?.OutputInitialized("WASAPI", "Shared", 100);
                 _fallbackFadeGain = 1;
                 output.Volume = (float)(_targetVolume * _fallbackFadeGain);
                 output.PlaybackStopped += NativeDecoder_PlaybackStopped;
@@ -237,6 +245,7 @@ public sealed class PlaybackService : IDisposable
                 _isPlaying = true;
                 output.Play();
                 LogPlaybackMemorySnapshot($"{decoder.ToString().ToLowerInvariant()}-start");
+                _playbackDiagnostics?.DecoderSelected(decoder.ToString(), reader.WaveFormat.ToString(), _duration);
                 AppDiagnostics.LogEvent("AVP-1140", "Native NAudio decoder started.",
                     $"Decoder={decoder}; Path={path}; Format={reader.WaveFormat}; Duration={_duration}");
                 return true;
@@ -306,6 +315,7 @@ public sealed class PlaybackService : IDisposable
             _player.Play();
             _isPlaying = true;
             LogPlaybackMemorySnapshot("windows-media-player-start");
+            _playbackDiagnostics?.DecoderSelected("Windows Media Player", "Media Foundation", _duration);
             AppDiagnostics.LogEvent("AVP-1101", "MediaPlayer opened track.",
                 $"Engine: Windows MediaPlayer; Path: {_currentFilePath}; Duration: {_duration}");
         }
@@ -355,7 +365,8 @@ public sealed class PlaybackService : IDisposable
             var output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
             try
             {
-                output.Init(new FloatFadeInWaveProvider(reader, TimeSpan.FromMilliseconds(15)));
+                output.Init(new DiagnosticWaveProvider(new FloatFadeInWaveProvider(reader, TimeSpan.FromMilliseconds(15)), _playbackDiagnostics ?? new PlaybackDiagnosticsSession(_currentFilePath), () => reader.CurrentTime));
+                _playbackDiagnostics?.OutputInitialized("WASAPI", "Shared", 100);
                 _fallbackFadeGain = 1;
                 output.Volume = (float)(_targetVolume * _fallbackFadeGain);
                 output.PlaybackStopped += Fallback_PlaybackStopped;
@@ -418,7 +429,8 @@ public sealed class PlaybackService : IDisposable
             var output = new WasapiPlayerBuilder().WithSharedMode().WithLatency(100).Build();
             try
             {
-                output.Init(_ffmpegProvider!);
+                output.Init(new DiagnosticWaveProvider(_ffmpegProvider!, _playbackDiagnostics ?? new PlaybackDiagnosticsSession(_currentFilePath), () => _ffmpegPositionOffset + (_ffmpegClock?.Elapsed ?? TimeSpan.Zero)));
+                _playbackDiagnostics?.OutputInitialized("WASAPI", "Shared", 100);
                 _fallbackFadeGain = 1;
                 output.Volume = (float)(_targetVolume * _fallbackFadeGain);
                 output.PlaybackStopped += Ffmpeg_PlaybackStopped;

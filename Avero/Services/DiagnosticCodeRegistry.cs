@@ -69,6 +69,13 @@ public static class DiagnosticCodeRegistry
         new("AVP-1143", "Audio output", "Error", "NAudio playback stopped with an error", "The native NAudio playback stream stopped because of an output or decoder exception.", "Check the Windows output device and review the exception. Retry after confirming the device is available."),
         new("AVP-1144", "Decoder", "Warning", "NAudio decoder disposal failed", "A native NAudio decoder reader could not be disposed cleanly.", "Close Avero normally and include the diagnostic log if the warning repeats."),
         new("AVP-1145", "Playback controls", "Warning", "Seek request failed", "A request to change the current playback position could not be completed.", "Try seeking again. If the failure repeats, include the track format and diagnostic log."),
+        new("AVP-1300", "Playback diagnostics", "Info", "Playback operation created", "A playback operation was assigned correlation identifiers and its requested start position was recorded.", "Use the operation and session identifiers to follow this track through the log."),
+        new("AVP-1301", "Playback diagnostics", "Info", "Playback decoder selected", "The selected decoder, format and duration were recorded.", "Compare this entry with fallback records if playback fails."),
+        new("AVP-1302", "Playback diagnostics", "Info", "Audio output initialized", "Shared-mode WASAPI output initialization was recorded.", "Inspect nearby decoder and output errors if playback is silent."),
+        new("AVP-1303", "Playback diagnostics", "Info", "First decoded buffer available", "The first decoded audio buffer reached the output reader; its duration and decoder position were recorded.", "Compare read position and buffer duration with the requested start position if opening audio is missing."),
+        new("AVP-1304", "Playback diagnostics", "Info", "Playback position checkpoint", "A low-frequency playback position checkpoint was reached.", "Use 250 ms, 1 s and 3 s checkpoints to diagnose startup delays."),
+        new("AVP-1305", "Playback diagnostics", "Info", "Playback operation ended", "The playback operation ended and its final position and reason were recorded.", "Compare with unexpected-stop and playback-failure records."),
+        new("AVP-1306", "Playback diagnostics", "Info", "Seek request recorded", "A seek request and target position were recorded.", "Compare with subsequent position checkpoints to verify seek completion."),
     ];
 
     private static readonly IReadOnlyDictionary<string, DiagnosticCodeInfo> ByCode =

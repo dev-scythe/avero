@@ -700,6 +700,7 @@ public partial class MainWindow : Window
         {
             var position = _playback.Position;
             var duration = _playback.Duration;
+            _playback.RecordDiagnosticPosition(position);
             CheckPlaybackProgress(position);
             ElapsedText.Text = DurationFormatter.Format(position);
             if (duration > TimeSpan.Zero)
