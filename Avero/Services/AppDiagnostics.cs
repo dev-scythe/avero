@@ -56,13 +56,56 @@ public static class AppDiagnostics
 
     public static void LogRaw(string record) => Write(record + Environment.NewLine);
 
+
+    private static void RotateIfNeeded(string path, long incomingBytes)
+    {
+        const long maxFileBytes = 4 * 1024 * 1024;
+        const int retainedRollovers = 3;
+        try
+        {
+            if (!File.Exists(path) || new FileInfo(path).Length + incomingBytes <= maxFileBytes) return;
+            for (var index = retainedRollovers; index >= 1; index--)
+            {
+                var source = index == 1 ? path : path + "." + (index - 1);
+                var destination = path + "." + index;
+                if (File.Exists(destination)) File.Delete(destination);
+                if (File.Exists(source)) File.Move(source, destination);
+            }
+        }
+        catch (Exception ex) { Debug.WriteLine($"Avero log rotation failed: {ex.Message}"); }
+    }
+
+    private static DateTime _lastCleanupUtc = DateTime.MinValue;
+
+    private static void CleanupOldLogs()
+    {
+        try
+        {
+            var now = DateTime.UtcNow;
+            if (now - _lastCleanupUtc < TimeSpan.FromHours(12)) return;
+            _lastCleanupUtc = now;
+            if (!Directory.Exists(LogDirectory)) return;
+            foreach (var file in Directory.EnumerateFiles(LogDirectory, "avero-*.log*"))
+            {
+                try { if (File.GetLastWriteTimeUtc(file) < now.AddDays(-14)) File.Delete(file); }
+                catch { }
+            }
+        }
+        catch (Exception ex) { Debug.WriteLine($"Avero old-log cleanup failed: {ex.Message}"); }
+    }
+
     private static void Write(string record)
     {
         try
         {
             Directory.CreateDirectory(LogDirectory);
             lock (Sync)
-                File.AppendAllText(CurrentLogPath, record, Encoding.UTF8);
+            {
+                var path = CurrentLogPath;
+                RotateIfNeeded(path, record.Length * sizeof(char));
+                File.AppendAllText(path, record, Encoding.UTF8);
+                CleanupOldLogs();
+            }
         }
         catch
         {

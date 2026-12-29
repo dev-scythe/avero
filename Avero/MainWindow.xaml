@@ -188,8 +188,7 @@
                                 Width="58" Height="48" Padding="0" Margin="10,0" HorizontalContentAlignment="Center"
                                 VerticalContentAlignment="Center" FontSize="23" FontWeight="Bold"
                                 Background="{StaticResource AccentBrush}" Foreground="#171717"/>
-                        <Button x:Name="StopButton" Content="■" ToolTip="Stop" Click="StopButton_Click"
-                                FontSize="14" Padding="9,7" Margin="3,0"/>
+
                         <Button x:Name="NextTrackButton" Content="▶|" ToolTip="Next track" Click="NextTrackButton_Click"
                                 FontSize="15" Padding="9,7" Margin="3,0"/>
                     </StackPanel>
