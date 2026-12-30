@@ -655,7 +655,45 @@ public partial class MainWindow : Window
 
     private void PlaybackProgress_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (!_playback.HasMedia || _playback.Duration <= TimeSpan.Zero)
+            return;
+
+        // A click on the track is not guaranteed to be treated as a value change
+        // by every Slider template/input path. Resolve the track click explicitly.
+        if (!IsPlaybackProgressThumbSource(e.OriginalSource as DependencyObject))
+        {
+            PlaybackProgress.ApplyTemplate();
+            if (PlaybackProgress.Template.FindName("PART_Track", PlaybackProgress) is Track track &&
+                track.ActualWidth > 0)
+            {
+                var thumbWidth = track.Thumb?.ActualWidth ?? 0;
+                var usableWidth = Math.Max(1, track.ActualWidth - thumbWidth);
+                var clickX = e.GetPosition(track).X - thumbWidth / 2d;
+                var fraction = Math.Clamp(clickX / usableWidth, 0d, 1d);
+                PlaybackProgress.Value = PlaybackProgress.Minimum +
+                    fraction * (PlaybackProgress.Maximum - PlaybackProgress.Minimum);
+                _seekCommitPending = false;
+                AppDiagnostics.LogEvent("AVP-1146", "Playback progress track clicked.",
+                    $"ClickX={clickX:F1}; TrackWidth={track.ActualWidth:F1}; Value={PlaybackProgress.Value:F2}; Duration={_playback.Duration}");
+                SeekToProgressValue();
+                e.Handled = true;
+                return;
+            }
+        }
+
+        // Thumb clicks/drags continue through the normal Slider interaction path.
         _seekCommitPending = true;
+    }
+
+    private static bool IsPlaybackProgressThumbSource(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is Thumb)
+                return true;
+            source = System.Windows.Media.VisualTreeHelper.GetParent(source);
+        }
+        return false;
     }
 
     private void PlaybackProgress_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
